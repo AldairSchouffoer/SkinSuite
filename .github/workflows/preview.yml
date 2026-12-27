@@ -1,0 +1,81 @@
+# Builds the Windows app for every push and keeps the newest one under the
+# "preview" release. Branches named no-preview/... are left out.
+name: Preview
+
+on:
+  push:
+    branches-ignore: ["no-preview/**"]
+  pull_request:
+    paths: [".github/workflows/preview.yml"]
+
+concurrency:
+  group: preview-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.ref_name }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: preview-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build
+        working-directory: app
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx tauri build --no-bundle
+          exit $LASTEXITCODE
+
+      - name: Describe the build
+        if: ${{ !cancelled() }}
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          $info = [ordered]@{
+            commit  = git rev-parse HEAD
+            branch  = $env:BRANCH
+            message = git log -1 --format=%s
+          }
+          if ('${{ job.status }}' -eq 'success') {
+            Copy-Item target/release/widgetengine-app.exe out/Widgetengine.exe
+            $info.sha256 = (Get-FileHash out/Widgetengine.exe).Hash
+            $info | ConvertTo-Json | Set-Content out/build.json
+          } else {
+            $info | ConvertTo-Json | Set-Content out/failed.json
+          }
+
+      # The description goes last, so it never names an app that isn't there yet.
+      - name: Publish
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        run: |
+          gh release view preview *> $null
+          if ($LASTEXITCODE) {
+            gh release create preview --prerelease --title "Preview" --notes "The newest build of any branch. It is replaced on every push and may be broken."
+          }
+          foreach ($file in 'Widgetengine.exe', 'build.json', 'failed.json') {
+            if (Test-Path "out/$file") {
+              gh release upload preview "out/$file" --clobber
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          exit 0
