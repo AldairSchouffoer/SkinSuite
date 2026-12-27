@@ -1,45 +1,44 @@
-// The first page: what is on each screen now, and the sets to switch between.
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
-import { api, type Item, type Profile, type State, type View } from "./api";
+// The first page: what is on each screen now, and your wallpapers to switch to.
+import { useMemo, useState } from "react";
+import type { Item, View } from "./api";
 import { SmallPreview } from "./Preview";
-import { Check } from "./ui";
+import { recentFirst, WallTile } from "./Recent";
+import { Chips } from "./ui";
 
-const WALLPAPERS = "wallpaper-engine";
+/** How many wallpapers each part shows. */
+const RECENT = 6;
+const EARLIER = 18;
 const count = (n: number) => (n === 1 ? "1 widget" : `${n || "no"} widgets`);
-
-/** Whether everything a set remembers is on now. */
-const isOn = (set: Profile, tools: State["tools"]) =>
-  Object.entries(set.items).every(([id, items]) => {
-    const active = tools.find((t) => t.id === id)?.active ?? [];
-    return items.length === active.length && items.every((i) => active.includes(i));
-  });
 
 export function Home(props: {
   view: View;
-  tools: State | null;
+  /** Newest first. */
   wallpapers: Item[];
-  busy: boolean;
+  busy: string | null;
   onNext: (screen: number) => void;
   onEdit: (screen: number) => void;
-  onUseSet: (set: Profile) => void;
-  onManageSets: () => void;
-  onError: (text: string) => void;
+  onUse: (screen: number, id: string) => void;
+  onAll: () => void;
 }) {
-  const { view, tools, wallpapers } = props;
+  const { view, wallpapers, busy } = props;
   const { settings, screens } = view;
-  const [startup, setStartup] = useState(false);
-  useEffect(() => void api.getStartup().then(setStartup), []);
-  const save = (patch: Partial<typeof settings>) =>
-    void api.saveSettings(patch).catch((e) => props.onError(String(e)));
-
+  const [picked, setPicked] = useState(0);
+  const target = screens[picked] ? picked : 0;
   const find = (id?: string) => wallpapers.find((w) => w.id === id);
-  /** The wallpaper a set has for a screen. "#2" at the end means only that monitor. */
-  const wallpaperOf = (set: Profile, screen: number) => {
-    const ids = set.items[WALLPAPERS] ?? [];
-    const monitor = settings.screenMap[screen] ?? screen;
-    return find((ids.find((i) => i.endsWith(`#${monitor}`)) ?? ids.find((i) => !/#\d+$/.test(i)))?.replace(/#\d+$/, ""));
-  };
+  const all = useMemo(() => recentFirst(wallpapers), [wallpapers, view.showing]);
+  const walls = (from: number, to: number) => (
+    <div className="walls">
+      {all.slice(from, to).map((item) => (
+        <WallTile
+          key={item.id}
+          item={item}
+          showing={item.id === view.showing[target]}
+          busy={item.id === busy}
+          onUse={(id) => props.onUse(target, id)}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div id="home">
@@ -64,7 +63,7 @@ export function Home(props: {
                 <button
                   className="outline"
                   aria-label={`Next wallpaper on ${s.label}`}
-                  disabled={props.busy || wallpapers.length < 2}
+                  disabled={!!busy || wallpapers.length < 2}
                   onClick={() => props.onNext(s.index)}
                 >
                   Next wallpaper
@@ -82,63 +81,32 @@ export function Home(props: {
         })}
       </div>
 
-      <div id="lower">
-        <section aria-label="Your sets">
-          <h2>Your sets</h2>
-          <div id="sets">
-            {tools?.profiles.map((set) => {
-              const on = isOn(set, tools.tools);
-              return (
-                <button
-                  key={set.name}
-                  className="set"
-                  aria-pressed={on}
-                  disabled={props.busy}
-                  onClick={() => props.onUseSet(set)}
-                >
-                  <span className="covers">
-                    {screens.map((s) => {
-                      const preview = wallpaperOf(set, s.index)?.preview;
-                      return preview ? (
-                        <img key={s.index} alt="" loading="lazy" src={convertFileSrc(preview)} />
-                      ) : (
-                        <i key={s.index} />
-                      );
-                    })}
-                  </span>
-                  <span className="name">
-                    <b>{set.name}</b>
-                    {on && <small>On now</small>}
-                  </span>
-                </button>
-              );
-            })}
-            <button className="set new" onClick={props.onManageSets}>
-              <span className="covers">
-                <i>Save what's on now as a set</i>
-              </span>
-              <span className="name">
-                <b>New set</b>
-              </span>
+      {all.length > 0 && (
+        <section aria-label="Your wallpapers">
+          <div className="head">
+            <h2>Recent wallpapers</h2>
+            {screens.length > 1 && (
+              <Chips
+                label="Put wallpapers on"
+                options={screens.map((s) => [s.index, `On ${s.label}`] as [number, string])}
+                value={target}
+                onPick={setPicked}
+              />
+            )}
+            <div className="gap" />
+            <button className="outline" onClick={props.onAll}>
+              All {wallpapers.length} wallpapers
             </button>
           </div>
+          {walls(0, RECENT)}
+          {all.length > RECENT && (
+            <>
+              <h2>Less recent</h2>
+              {walls(RECENT, RECENT + EARLIER)}
+            </>
+          )}
         </section>
-        <div id="switches">
-          <Check
-            label="Show widgets"
-            checked={settings.visible}
-            onChange={(visible) => save({ visible })}
-          />
-          <Check label="Live editing" checked={settings.live} onChange={(live) => save({ live })} />
-          <Check
-            label="Start with Windows"
-            checked={startup}
-            onChange={(on) =>
-              api.setStartup(on).then(() => setStartup(on), (e) => props.onError(String(e)))
-            }
-          />
-        </div>
-      </div>
+      )}
     </div>
   );
 }

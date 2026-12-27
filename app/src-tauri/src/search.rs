@@ -1,6 +1,7 @@
 //! Finds wallpapers on the Steam Workshop. Needs no account or key: the public Workshop page
 //! says which wallpapers match, and Steam's open web service gives the details of each.
 
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -31,9 +32,13 @@ pub fn search(text: &str, page: u32) -> Result<Vec<Found>, String> {
 }
 
 fn search_at(page_url: &str, details_url: &str, text: &str, page: u32) -> Result<Vec<Found>, ureq::Error> {
-    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).build();
-    let agent: Agent =
-        Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).tls_config(tls).build().into();
+    // Kept, so a next search can use the connection that is already open.
+    static AGENT: LazyLock<Agent> = LazyLock::new(|| {
+        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).build();
+        let limit = Some(Duration::from_secs(20));
+        Agent::config_builder().timeout_global(limit).tls_config(tls).build().into()
+    });
+    let agent = &*AGENT;
     let html = agent
         .get(page_url)
         .query("appid", APP.to_string())

@@ -1,5 +1,6 @@
 // Small pieces shared by the panels.
 import { useEffect, useRef, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 export function Chips<T extends string | number | boolean>(props: {
   id?: string;
@@ -44,26 +45,6 @@ export function Switch(props: {
   );
 }
 
-/** A label with a checkbox after it. */
-export function Check(props: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label className="check">
-      <span>{props.label}</span>
-      <input
-        type="checkbox"
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={(e) => props.onChange(e.target.checked)}
-      />
-    </label>
-  );
-}
-
 /** A dialog that is open for as long as it is rendered. */
 export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -79,6 +60,14 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
       </div>
     </dialog>
   );
+}
+
+/** Change the page with a short animation. The screen you edit grows into the editor. */
+export function glide(change: () => void) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return change();
+  // A next change before this one is done just skips the rest of it.
+  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
 }
 
 /** Turns the sound of all wallpapers off and on. */

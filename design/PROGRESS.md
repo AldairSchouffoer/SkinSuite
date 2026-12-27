@@ -19,6 +19,15 @@ Kept up to date while the design is built on the branch `new-design`.
   What used to be called a widget set is now a widget layout,
   so it isn't confused with the sets on Home.
 - **Arrange on desktop** (`overlay.html`, `overlay.ts`): the bar with styles, size, Remove, widgets, Undo and Done.
+- **Done** leaves the editor and says what was saved. The line above the preview says what just changed. With live
+  editing off, Apply and Done put the changes on the desktop.
+- **Home** shows recent and less recent wallpapers. Sets are behind the Sets button, switches are in Settings, and the
+  live editing switch is in the editor. There is no undo for wallpapers: pick an earlier one from the recent ones.
+- **Library** (`Library.tsx`) opens from Home and from the editor.
+- **Movement**: `glide` in `ui.tsx` changes pages with a view transition, the rest is at the end of `styles.css`.
+- **Downloads** (`Downloads.tsx`, `subscribe.rs`): progress and cancel. Cancelling unsubscribes.
+- **Light in the background**: closing the main window destroys it, and only the widget windows stay. Settings shows
+  what the app used while the window was closed.
 - **Discover** (`Discover.tsx`, `src-tauri/src/search.rs`, `subscribe.rs`): searches the Workshop inside the app and needs
   no Steam key. The public Workshop page gives the ids and `GetPublishedFileDetails` the details. Mature and
   questionable wallpapers are left out. "Add to my wallpapers" subscribes through the running Steam app, with the

@@ -3,6 +3,9 @@ import { useEffect, useRef } from "react";
 import { api, type WallpaperSetting } from "./api";
 import { Switch } from "./ui";
 
+/** How long a slider rests before its last value is sent once more. */
+const REST = 700;
+
 const BASIC: Record<string, string> = {
   volume: "Volume",
   wec_brs: "Brightness",
@@ -33,45 +36,82 @@ export function Adjust(props: {
   screen: number;
   id: string;
   settings: WallpaperSetting[];
-  onChange: (settings: WallpaperSetting[]) => void;
+  /** `what` says in words what changed, such as "Brightness 60". */
+  onChange: (settings: WallpaperSetting[], name: string, what: string) => void;
+  /** Wallpaper Engine has the last changes, and they are kept. */
+  onSaved: () => void;
+  /** Show the preview without the colours, to compare. */
+  onCompare: (on: boolean) => void;
   onError: (text: string) => void;
 }) {
   const { screen, id, settings } = props;
   const waiting = useRef<Record<string, unknown>>({});
+  /** Everything changed here, sent again at the end: Wallpaper Engine skips a command when it is busy. */
+  const all = useRef<Record<string, unknown>>({});
   const timer = useRef(0);
+  const rest = useRef(0);
+  const sending = useRef(false);
 
-  // A slider moves often, so changes go to Wallpaper Engine a few times a second.
-  const send = () => {
+  const post = (values: Record<string, unknown>) =>
+    api.changeWallpaper(screen, id, values, true).catch((e) => props.onError(String(e)));
+
+  // A slider moves often. The next change goes out once the one before has arrived.
+  const send = async () => {
     timer.current = 0;
-    const values = waiting.current;
-    waiting.current = {};
-    if (Object.keys(values).length)
-      api.changeWallpaper(screen, id, values, true).catch((e) => props.onError(String(e)));
+    if (sending.current) return;
+    sending.current = true;
+    while (Object.keys(waiting.current).length) {
+      const values = waiting.current;
+      waiting.current = {};
+      await post(values);
+    }
+    sending.current = false;
+  };
+  const finish = async () => {
+    rest.current = 0;
+    if (Object.keys(all.current).length) await post(all.current);
+    if (!rest.current) props.onSaved();
   };
   useEffect(() => () => {
     clearTimeout(timer.current);
-    send();
+    if (!rest.current) return;
+    clearTimeout(rest.current);
+    void finish();
   }, []);
 
-  const change = (name: string, value: unknown) => {
-    props.onChange(settings.map((s) => (s.name === name ? { ...s, value } : s)));
-    waiting.current[name] = value;
+  const change = (setting: WallpaperSetting, value: unknown) => {
+    const { name, kind } = setting;
+    const label = BASIC[name] ?? setting.label;
+    const what =
+      kind === "slider"
+        ? `${label} ${Math.round(Number(value) * 100) / 100}`
+        : kind === "bool"
+          ? `${label} ${value ? "on" : "off"}`
+          : `${label} changed`;
+    props.onChange(settings.map((s) => (s.name === name ? { ...s, value } : s)), name, what);
+    const values: Record<string, unknown> = { [name]: value };
     // The colour settings only count together, once they are switched on.
     if (name.startsWith("wec_")) {
-      for (const s of settings) if (s.name.startsWith("wec_")) waiting.current[s.name] ??= s.value;
-      waiting.current.wec_e = true;
+      for (const s of settings) if (s.name.startsWith("wec_")) values[s.name] ??= s.value;
+      values.wec_e = true;
     }
+    Object.assign(waiting.current, values);
+    Object.assign(all.current, values);
     if (!timer.current) timer.current = window.setTimeout(send, 200);
+    clearTimeout(rest.current);
+    rest.current = window.setTimeout(finish, REST);
   };
   const reset = () => {
     clearTimeout(timer.current);
-    timer.current = 0;
+    clearTimeout(rest.current);
+    timer.current = rest.current = 0;
     waiting.current = {};
-    props.onChange(settings.map((s) => ({ ...s, value: s.default })));
+    all.current = {};
+    props.onChange(settings.map((s) => ({ ...s, value: s.default })), "reset", "Back to how it was made");
     const values = Object.fromEntries(settings.map((s) => [s.name, s.default]));
     api
       .changeWallpaper(screen, id, { ...values, wec_e: false }, false)
-      .catch((e) => props.onError(String(e)));
+      .then(props.onSaved, (e) => props.onError(String(e)));
   };
 
   const basic = settings.filter((s) => s.name in BASIC);
@@ -81,12 +121,24 @@ export function Adjust(props: {
     <SettingInput
       key={s.name}
       setting={{ ...s, label: BASIC[s.name] ?? s.label }}
-      onChange={(value) => change(s.name, value)}
+      onChange={(value) => change(s, value)}
     />
   );
   return (
     <>
       {basic.map(input)}
+      <button
+        className="outline"
+        disabled={!filterOf(settings)}
+        onPointerDown={() => props.onCompare(true)}
+        onPointerUp={() => props.onCompare(false)}
+        onPointerLeave={() => props.onCompare(false)}
+        onKeyDown={(e) => e.key === " " && props.onCompare(true)}
+        onKeyUp={() => props.onCompare(false)}
+        onBlur={() => props.onCompare(false)}
+      >
+        Hold to see it without colors
+      </button>
       <button className="outline" disabled={same} onClick={reset}>
         Back to how it was made
       </button>
@@ -104,6 +156,7 @@ function SettingInput(props: { setting: WallpaperSetting; onChange: (value: unkn
   const { setting: s, onChange } = props;
   if (s.kind === "bool") return <Switch label={s.label} checked={!!s.value} onChange={onChange} />;
   const field = `set-${s.name}`;
+  const changed = String(s.value) !== String(s.default);
   let control;
   switch (s.kind) {
     case "slider": {
@@ -146,11 +199,16 @@ function SettingInput(props: { setting: WallpaperSetting; onChange: (value: unkn
       control = <input id={field} type="text" value={String(s.value)} onChange={(e) => onChange(e.target.value)} />;
   }
   return (
-    <div className="field">
-      <label htmlFor={field}>
-        {s.label}
+    <div className={changed ? "field changed" : "field"}>
+      <div className="head">
+        <label htmlFor={field}>{s.label}</label>
+        {changed && (
+          <button className="link" aria-label={`Reset ${s.label}`} onClick={() => onChange(s.default)}>
+            Reset
+          </button>
+        )}
         {s.kind === "slider" && <output>{Math.round(Number(s.value) * 100) / 100}</output>}
-      </label>
+      </div>
       {control}
     </div>
   );

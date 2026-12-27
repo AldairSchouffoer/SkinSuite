@@ -1,6 +1,8 @@
 // Finding new wallpapers on the Steam Workshop.
 import { useEffect, useRef, useState } from "react";
 import { api, type Found, type Item } from "./api";
+import { download, Downloads, useDownloads } from "./Downloads";
+import { find, prepare } from "./finder";
 import { Chips } from "./ui";
 
 const MOODS: [string, string][] = [
@@ -34,8 +36,6 @@ export function Discover(props: {
   const [state, setState] = useState<"busy" | "more" | "end" | "failed">("busy");
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<Found | null>(null);
-  // Downloads go on while you look around. An id maps to what went wrong, or "" while busy.
-  const [getting, setGetting] = useState<Record<string, string>>({});
   // Only the last search may show its results.
   const turn = useRef(0);
 
@@ -43,7 +43,7 @@ export function Discover(props: {
     const mine = ++turn.current;
     setState("busy");
     try {
-      const items = await api.searchWorkshop(words, next);
+      const items = await find(words, next);
       if (mine !== turn.current) return;
       setFound((old) => {
         const before = next === 1 ? [] : old;
@@ -52,6 +52,7 @@ export function Discover(props: {
       if (next === 1) setPicked(items[0] ?? null);
       setPage(next);
       setState(items.length ? "more" : "end");
+      if (items.length) prepare(words, next + 1);
     } catch (e) {
       if (mine !== turn.current) return;
       setError(String(e));
@@ -64,22 +65,25 @@ export function Discover(props: {
     void load(search, 1);
   }, [search]);
 
+  // More comes by itself a little before you reach the end.
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state !== "more") return;
+    const near = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && void load(search, page + 1),
+      { root: end.current!.closest(".page"), rootMargin: "300px" },
+    );
+    near.observe(end.current!);
+    return () => near.disconnect();
+  }, [state, search, page]);
+
   const go = (words: string) => {
     setText(words);
     if (words.trim() === search) void load(search, 1);
     else setSearch(words.trim());
   };
-  const get = async (id: string) => {
-    setGetting((all) => ({ ...all, [id]: "" }));
-    try {
-      await api.downloadWallpaper(id);
-      await props.onAdded();
-      setGetting(({ [id]: _, ...rest }) => rest);
-    } catch (e) {
-      setGetting((all) => ({ ...all, [id]: String(e) }));
-    }
-  };
-  const problem = picked ? getting[picked.id] : undefined;
+  const downloads = useDownloads();
+  const getting = picked ? downloads[picked.id] : undefined;
   const have = picked && props.mine.some((i) => i.id === picked.id);
 
   return (
@@ -121,12 +125,12 @@ export function Discover(props: {
                 aria-pressed={item.id === picked?.id}
                 onClick={() => setPicked(item)}
               >
-                <img alt="" loading="lazy" src={sized(item.preview, 640)} />
+                <img alt="" loading="lazy" decoding="async" src={sized(item.preview, i % 10 ? 400 : 640)} />
                 <span>{item.title}</span>
               </button>
             ))}
           </div>
-          <div className="after" role="status">
+          <div className="after" role="status" ref={end}>
             {state === "busy" && "Searching the Workshop…"}
             {state === "more" && (
               <button className="outline" onClick={() => void load(search, page + 1)}>
@@ -158,15 +162,15 @@ export function Discover(props: {
             ) : (
               <button
                 className="primary"
-                disabled={problem === ""}
-                onClick={() => void get(picked.id)}
+                disabled={getting && !getting.error}
+                onClick={() => void download(picked, props.onAdded)}
               >
-                {problem === "" ? "Downloading…" : problem ? "Try again" : "Add to my wallpapers"}
+                {getting ? (getting.error ? "Try again" : "Downloading…") : "Add to my wallpapers"}
               </button>
             )}
-            {problem && (
+            {getting?.error && (
               <>
-                <p role="alert">{problem}</p>
+                <p role="alert">{getting.error}</p>
                 <button
                   className="outline"
                   onClick={() => api.openInSteam(picked.id).catch((e) => props.onError(String(e)))}
@@ -175,6 +179,7 @@ export function Discover(props: {
                 </button>
               </>
             )}
+            <Downloads />
           </aside>
         )}
       </div>

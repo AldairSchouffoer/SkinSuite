@@ -1,12 +1,14 @@
 // The row under the preview: wallpapers used last, or the ones that match a search.
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { api, type Found, type Item } from "./api";
+import type { Found, Item } from "./api";
+import { find } from "./finder";
 import { matching } from "./Library";
 import { sized } from "./Discover";
 
 const KEY = "recent";
 const LENGTH = 16;
+const KEPT = 40;
 const load = (): string[] => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "[]");
@@ -17,8 +19,37 @@ const load = (): string[] => {
 
 /** Remember that these are on a screen now. */
 export function remember(ids: string[]) {
-  const recent = [...new Set([...ids, ...load()])].slice(0, LENGTH);
+  const recent = [...new Set([...ids, ...load()])].slice(0, KEPT);
   localStorage.setItem(KEY, JSON.stringify(recent));
+}
+
+/** The wallpapers used last, then the others in the order they came. */
+export function recentFirst(items: Item[], recent = load()) {
+  const used = recent.flatMap((id) => items.find((i) => i.id === id) ?? []);
+  return [...new Set([...used, ...items])];
+}
+
+/** A wallpaper to pick, with its name. */
+export function WallTile(props: {
+  item: Item;
+  showing: boolean;
+  busy: boolean;
+  onUse: (id: string) => void;
+}) {
+  const { item } = props;
+  return (
+    <button
+      className={`wall${props.busy ? " busy" : ""}`}
+      title={item.title}
+      aria-pressed={props.showing}
+      onClick={() => props.onUse(item.id)}
+    >
+      <div className="thumb">
+        {item.preview && <img loading="lazy" alt="" src={convertFileSrc(item.preview)} />}
+      </div>
+      <span>{item.title}</span>
+    </button>
+  );
 }
 
 export function Recent(props: {
@@ -44,7 +75,7 @@ export function Recent(props: {
     if (search.length < 3) return;
     let current = true;
     const timer = setTimeout(() => {
-      api.searchWorkshop(search, 1).then((all) => current && setFound(all), () => {});
+      find(search, 1).then((all) => current && setFound(all), () => {});
     }, 700);
     return () => {
       current = false;
@@ -52,10 +83,9 @@ export function Recent(props: {
     };
   }, [search]);
 
-  const used = recent.flatMap((id) => items.find((i) => i.id === id) ?? []);
   const shown = search
     ? matching(items, search).slice(0, LENGTH)
-    : [...new Set([...used, ...items])].slice(0, LENGTH);
+    : recentFirst(items, recent).slice(0, LENGTH);
   const fresh = found.filter((f) => !items.some((i) => i.id === f.id)).slice(0, 12);
 
   return (
@@ -76,20 +106,13 @@ export function Recent(props: {
       </div>
       <div className="strip">
         {shown.map((item) => (
-          <button
+          <WallTile
             key={item.id}
-            className={`wall${item.id === props.busy ? " busy" : ""}`}
-            title={item.title}
-            aria-pressed={item.id === props.showing}
-            onClick={() => props.onUse(item.id)}
-          >
-            {item.preview ? (
-              <img className="thumb" loading="lazy" alt="" src={convertFileSrc(item.preview)} />
-            ) : (
-              <div className="thumb" />
-            )}
-            <span>{item.title}</span>
-          </button>
+            item={item}
+            showing={item.id === props.showing}
+            busy={item.id === props.busy}
+            onUse={props.onUse}
+          />
         ))}
         {fresh.map((item) => (
           <button
@@ -98,7 +121,9 @@ export function Recent(props: {
             title={`${item.title}, new on Discover`}
             onClick={() => props.onDiscover(search)}
           >
-            <img className="thumb" loading="lazy" alt="" src={sized(item.preview, 400)} />
+            <div className="thumb">
+              <img loading="lazy" alt="" src={sized(item.preview, 400)} />
+            </div>
             <span>{item.title}</span>
           </button>
         ))}

@@ -6,7 +6,11 @@ import { searchPlace } from "./weather";
 export function SettingsDialog(props: { view: View; onClose: () => void; onError: (text: string) => void }) {
   const { settings, screens } = props.view;
   const [startup, setStartup] = useState(false);
-  useEffect(() => void api.getStartup().then(setStartup), []);
+  const [quiet, setQuiet] = useState<{ memory: number; cpu: number } | null>(null);
+  useEffect(() => {
+    void api.getStartup().then(setStartup);
+    void api.backgroundUse().then(setQuiet);
+  }, []);
   return (
     <Dialog title="Settings" onClose={props.onClose}>
       <PlaceField place={settings.place} />
@@ -68,6 +72,8 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
       )}
       <p className="note-line">
         Closing the window keeps your widgets on. To quit, use the icon next to the clock.
+        {quiet &&
+          ` With the window closed, Widgetengine last used ${Math.round(quiet.memory / 1e6)} MB of memory and ${(quiet.cpu * 100).toFixed(1)}% of the processor.`}
       </p>
     </Dialog>
   );
@@ -194,7 +200,7 @@ export function SetsDialog(props: {
   return (
     <Dialog title="Widget layouts" onClose={props.onClose}>
       <p className="note-line">
-        Each layout has its own widgets on every screen. A set on the Home page remembers which
+        Each layout has its own widgets on every screen. A set remembers which
         layout was on.
       </p>
       {props.view.sets
@@ -270,7 +276,7 @@ export function HelpDialog(props: { onClose: () => void }) {
   return (
     <Dialog title="Help" onClose={props.onClose}>
       <ol className="help">
-        <li>Click Edit under a screen. Your recent wallpapers are at the bottom, with a button for all.</li>
+        <li>Click Edit under a screen. Your recent wallpapers are at the bottom, with a button for all. Done takes you back.</li>
         <li>Click a widget on the right to add it. Click it again to remove it.</li>
         <li>
           Discover finds new wallpapers. "Add to my wallpapers" downloads one through Steam, which has
@@ -281,10 +287,10 @@ export function HelpDialog(props: { onClose: () => void }) {
         <li>Click a widget to change its style, text and other settings.</li>
         <li>
           With Live editing on, changes show on the desktop right away. With it off, they wait for
-          "Set as wallpaper".
+          "Apply" or "Done".
         </li>
         <li>Use "Arrange on desktop" to place widgets on the desktop itself.</li>
-        <li>Save what is on now as a set on the Home page to come back to it later.</li>
+        <li>Save what is on now under Sets on the Home page to come back to it later.</li>
       </ol>
       <dl className="keys">
         {KEYS.map(([keys, what]) => (

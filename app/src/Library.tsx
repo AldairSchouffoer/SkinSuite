@@ -1,7 +1,7 @@
 // The page with all your wallpapers.
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "./api";
+import { WallTile } from "./Recent";
 import { Chips } from "./ui";
 
 const TYPE_NAMES: Record<string, string> = {
@@ -29,6 +29,10 @@ export const Library = memo(function Library(props: {
   problem: string | null;
   showing?: string;
   busy: string | null;
+  screens: [number, string][];
+  /** The one a wallpaper goes on. */
+  screen: number;
+  onScreen: (screen: number) => void;
   onUse: (id: string) => void;
   onBack: () => void;
   /** Look for new wallpapers. */
@@ -70,7 +74,7 @@ export const Library = memo(function Library(props: {
     <section id="library" aria-label="Wallpapers">
       <header>
         <button onClick={props.onBack}>Back</button>
-        <h1>My wallpapers</h1>
+        <h1>Library</h1>
         <input
           type="search"
           autoFocus
@@ -83,25 +87,28 @@ export const Library = memo(function Library(props: {
           {search.trim() ? `Find new “${search.trim()}” ones` : "Find new ones"}
         </button>
       </header>
-      <Chips label="Type" options={types} value={type} onPick={setType} />
+      <div className="filters">
+        <Chips label="Type" options={types} value={type} onPick={setType} />
+        {props.screens.length > 1 && (
+          <Chips
+            label="Put wallpapers on"
+            options={props.screens.map(([i, label]) => [i, `On ${label}`] as [number, string])}
+            value={props.screen}
+            onPick={props.onScreen}
+          />
+        )}
+      </div>
       <div className="walls" ref={grid}>
         {shown.length === 0 && <p className="note-line">{empty}</p>}
         {/* Pictures load once they come into view, so hundreds stay fast. */}
         {shown.map((item) => (
-          <button
+          <WallTile
             key={item.id}
-            className={`wall${item.id === props.busy ? " busy" : ""}`}
-            title={item.title}
-            aria-pressed={item.id === props.showing}
-            onClick={() => props.onUse(item.id)}
-          >
-            {item.preview ? (
-              <img className="thumb" loading="lazy" alt="" src={convertFileSrc(item.preview)} />
-            ) : (
-              <div className="thumb" />
-            )}
-            <span>{item.title}</span>
-          </button>
+            item={item}
+            showing={item.id === props.showing}
+            busy={item.id === props.busy}
+            onUse={props.onUse}
+          />
         ))}
       </div>
     </section>

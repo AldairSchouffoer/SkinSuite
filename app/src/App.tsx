@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { api, type Item, type Outcome, type State, type View, type WallpaperSetting, type Widget } from "./api";
 import { HelpDialog, ProfilesDialog, SetsDialog, SettingsDialog } from "./Dialogs";
 import { Discover } from "./Discover";
+import { Downloads } from "./Downloads";
+import { prepare } from "./finder";
 import { History } from "./history";
 import { Home } from "./Home";
 import { Adjust, filterOf } from "./Adjust";
@@ -11,7 +13,7 @@ import { startLive } from "./live";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
-import { Check, Chips, Mute } from "./ui";
+import { Chips, glide, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
@@ -20,21 +22,19 @@ import { WIDGETS } from "./widgets/widgets.js";
 const WALLPAPERS = "wallpaper-engine";
 const SKINS = "rainmeter";
 const SETS = "widgets";
-const NOT_PROFILES: Record<string, string> = {
-  Wallpaper: "wallpaper",
-  Skins: "skins",
-  "Widget layout": "widget layout",
-};
 
 const { stage } = editor;
 const live = startLive(drawAll);
 const history = new History();
 
-/** Changes to a screen that wait for "Set as wallpaper", when live editing is off. */
+/** Changes to a screen that wait for "Apply" or "Done", when live editing is off. */
 type Draft = { wallpaper?: string; widgets?: Widget[] };
 const drafts = new Map<number, Draft>();
 
 type Toast = { text: string; undo?: () => void };
+
+/** The last thing that changed in the editor. */
+type Note = { text: string; saved: boolean };
 
 type Page = "home" | "editor" | "library" | "discover";
 
@@ -55,6 +55,10 @@ export default function App() {
   const [dialog, setDialog] = useState<"settings" | "profiles" | "sets" | "help" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+  /** What changed since the editor opened, for the message after Done. */
+  const edits = useRef(new Map<string, string>());
+  const [comparing, setComparing] = useState(false);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
   const screen = view?.screens[picked] ? picked : 0;
@@ -66,9 +70,19 @@ export default function App() {
   const adjusted = adjust && adjust.id === shown ? adjust.settings : null;
 
   const open = useCallback((to: Page) => {
-    setTrail((all) => (all.includes(to) ? all.slice(0, all.indexOf(to) + 1) : [...all, to]));
+    glide(() =>
+      setTrail((all) => (all.includes(to) ? all.slice(0, all.indexOf(to) + 1) : [...all, to])),
+    );
   }, []);
-  const back = useCallback(() => setTrail((all) => (all.length > 1 ? all.slice(0, -1) : all)), []);
+  const back = useCallback(
+    () => glide(() => setTrail((all) => (all.length > 1 ? all.slice(0, -1) : all))),
+    [],
+  );
+  /** Say what changed. `key` is the thing itself, so only its last change counts. */
+  const tell = useCallback((key: string, text: string, saved: boolean) => {
+    edits.current.set(key, text);
+    setNote({ text, saved });
+  }, []);
 
   useEffect(() => {
     if (!shown || page !== "editor") return;
@@ -154,25 +168,21 @@ export default function App() {
     [],
   );
 
-  const undo = useCallback(() => {
-    setToast(null);
-    void run("undo", api.undo, "Undone");
-  }, [run]);
   const useWallpaper = useCallback(
     async (on: number, id: string) => {
       if (busy) return;
       if (await run(id, () => api.applyWallpaper(on, id)))
-        setToast({ text: "Wallpaper changed", undo });
+        tell("wallpaper", `Wallpaper ${wallpapers?.find((i) => i.id === id)?.title ?? "changed"}`, true);
     },
-    [busy, run, undo],
+    [busy, run, tell, wallpapers],
   );
   const pick = useCallback(
     (id: string) => {
       if (isLive) return void useWallpaper(screen, id);
       drafts.set(screen, { ...drafts.get(screen), wallpaper: id });
-      redraw();
+      tell("wallpaper", `Wallpaper ${wallpapers?.find((i) => i.id === id)?.title ?? "changed"}`, false);
     },
-    [isLive, useWallpaper, screen],
+    [isLive, useWallpaper, screen, tell, wallpapers],
   );
   const next = (on: number) => {
     const all = wallpapers ?? [];
@@ -191,6 +201,7 @@ export default function App() {
       if (widgets) await api.saveLayout(on, widgets);
       drafts.delete(on);
       setView(await api.view());
+      setNote((now) => now && { ...now, saved: true });
       return true;
     } catch (e) {
       setToast({ text: String(e) });
@@ -199,6 +210,8 @@ export default function App() {
   };
   const dropDraft = () => {
     drafts.delete(screen);
+    edits.current.clear();
+    setNote(null);
     void api.view().then(setView);
   };
   // Turning live editing on shows what was still waiting.
@@ -228,23 +241,29 @@ export default function App() {
       drafts.set(screen, { ...drafts.get(screen), widgets: structuredClone(stage.widgets) });
       return;
     }
-    api.saveLayout(screen, stage.widgets).catch((e) => setToast({ text: String(e) }));
+    api.saveLayout(screen, stage.widgets).then(
+      () => setNote((now) => now && { ...now, saved: true }),
+      (e) => setToast({ text: String(e) }),
+    );
   }, [screen, settings, isLive]);
   const save = useCallback(
-    (group?: string) => {
+    (group?: string, what: string | null = "changed") => {
       history.record(stage.widgets, group);
+      const at = stage.widgets.find((w) => w.id === stage.selected);
+      if (at && what) tell(at.id, `${WIDGETS[at.type].name} ${what}`, false);
       store();
     },
-    [store],
+    [store, tell],
   );
   const step = useCallback(
     (direction: "undo" | "redo") => {
       const widgets = history.step(direction);
       if (!widgets) return;
       stage.set(widgets);
+      tell("step", direction === "undo" ? "Last widget change undone" : "Widget change redone", false);
       store();
     },
-    [store],
+    [store, tell],
   );
 
   const remove = useCallback(
@@ -253,7 +272,8 @@ export default function App() {
       if (at < 0) return;
       const gone = stage.widgets[at];
       stage.set(stage.widgets.filter((w) => w.id !== id));
-      save();
+      tell(id, `${WIDGETS[gone.type].name} removed`, false);
+      save(undefined, null);
       const from = history.key;
       const undo = () => {
         setToast(null);
@@ -267,15 +287,15 @@ export default function App() {
       };
       setToast({ text: `${WIDGETS[gone.type].name} removed`, undo });
     },
-    [save],
+    [save, tell],
   );
 
   const place = settings?.place;
   const add = useCallback(
     (type: string, cfg?: Widget["cfg"]) => {
       const id = addWidget(stage, type, cfg);
-      save();
       stage.select(id);
+      save(undefined, "added");
       if (WIDGETS[type].group === "Weather" && !place) setDialog("settings");
     },
     [save, place],
@@ -341,8 +361,21 @@ export default function App() {
     open("discover");
   }, [open]);
   const edit = (on: number) => {
-    setScreen(on);
-    open("editor");
+    edits.current.clear();
+    setNote(null);
+    glide(() => {
+      setScreen(on);
+      setTrail(["home", "editor"]);
+    });
+  };
+  /** Keep everything and leave the editor. */
+  const finish = async () => {
+    for (const on of [...drafts.keys()]) if (!(await setDraft(on))) return;
+    const all = [...edits.current.values()];
+    const more = all.length > 3 ? ` and ${all.length - 3} more` : "";
+    setToast({ text: all.length ? `Saved: ${all.slice(-3).join(", ")}${more}` : "Nothing changed" });
+    edits.current.clear();
+    open("home");
   };
   const use = useCallback(
     (id: string) => {
@@ -378,30 +411,24 @@ export default function App() {
           <header>
             <strong id="brand">Widgetengine</strong>
             <div className="gap" />
-            {tools?.undo && (
-              <button className="plain" disabled={!!busy} onClick={undo}>
-                Undo {NOT_PROFILES[tools.undo] ?? "set"}
-              </button>
-            )}
-            <button onClick={() => discover("")}>Discover</button>
+            <button onClick={() => open("library")}>Library</button>
+            <button onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
+              Discover
+            </button>
             {settings && <Mute muted={settings.muted} onChange={setMuted} />}
+            <button className="plain" onClick={() => setDialog("profiles")}>Sets</button>
             <button className="plain" onClick={() => setDialog("help")}>Help</button>
             <button className="plain" onClick={() => setDialog("settings")}>Settings</button>
           </header>
           {view && (
             <Home
               view={view}
-              tools={tools}
               wallpapers={wallpapers ?? []}
-              busy={!!busy}
+              busy={busy}
               onNext={next}
               onEdit={edit}
-              onUseSet={(p) => {
-                drafts.clear();
-                void run("profile", () => api.apply(p.name, p.items), `Now using ${p.name}`);
-              }}
-              onManageSets={() => setDialog("profiles")}
-              onError={(text) => setToast({ text })}
+              onUse={(on, id) => void useWallpaper(on, id)}
+              onAll={() => open("library")}
             />
           )}
         </main>
@@ -427,7 +454,10 @@ export default function App() {
             problem={problem}
             showing={shown}
             busy={busy}
-            onUse={use}
+            screens={screens}
+            screen={screen}
+            onScreen={setScreen}
+            onUse={trail.includes("editor") ? use : (id) => void useWallpaper(screen, id)}
             onBack={back}
             onMore={discover}
           />
@@ -437,7 +467,6 @@ export default function App() {
       {page === "editor" && (
         <main id="editor">
           <header>
-            <button onClick={() => open("home")}>Home</button>
             <button onClick={() => discover("")}>Discover</button>
             {screens.length > 1 && (
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
@@ -462,17 +491,13 @@ export default function App() {
               ↷
             </button>
             {settings && <Mute muted={settings.muted} onChange={setMuted} />}
-            <Check
-              label="Own widgets for this wallpaper"
-              checked={own}
-              disabled={!view?.showing[screen] || view.set !== "main" || !!draft}
-              onChange={(on) => void setOwn(on)}
+            <Switch
+              label="Live editing"
+              checked={isLive}
+              onChange={(live) =>
+                void api.saveSettings({ live }).catch((e) => setToast({ text: String(e) }))
+              }
             />
-            {draft && (
-              <button className="plain" onClick={dropDraft}>
-                Discard
-              </button>
-            )}
             <button
               className="outline"
               disabled={!!busy}
@@ -482,23 +507,30 @@ export default function App() {
             >
               Arrange on desktop
             </button>
-            {!isLive && (
-              <button
-                className="primary"
-                disabled={!draft || !!busy}
-                onClick={() => void setDraft(screen)}
-              >
-                Set as wallpaper
-              </button>
+            {draft && (
+              <>
+                <button className="plain" onClick={dropDraft}>
+                  Discard
+                </button>
+                <button className="outline" disabled={!!busy} onClick={() => void setDraft(screen)}>
+                  Apply
+                </button>
+              </>
             )}
+            <button className="primary" disabled={!!busy} onClick={() => void finish()}>
+              Done
+            </button>
           </header>
 
           {area ? (
             <EditorPreview
               screen={area}
               image={now?.preview ?? null}
+              title={now?.title ?? "No wallpaper picked yet"}
+              editing={widget && WIDGETS[widget.type].name}
+              note={note && <SavedNote note={note} live={isLive} />}
               video={now?.video ?? null}
-              filter={adjusted ? filterOf(adjusted) : undefined}
+              filter={adjusted && !comparing ? filterOf(adjusted) : undefined}
               hint={stage.widgets.length === 0}
             />
           ) : (
@@ -525,13 +557,19 @@ export default function App() {
                     screen={screen}
                     id={shown}
                     settings={adjusted}
-                    onChange={(settings) => setAdjust({ id: shown, settings })}
+                    onChange={(settings, name, what) => {
+                      setAdjust({ id: shown, settings });
+                      if (name === "reset") edits.current.clear();
+                      tell(name, what, false);
+                    }}
+                    onSaved={() => setNote((now) => now && { ...now, saved: true })}
+                    onCompare={setComparing}
                     onError={(text) => setToast({ text })}
                   />
                 ) : (
                   <p className="note-line">
                     {draft?.wallpaper
-                      ? "Set this wallpaper first, then you can change its colors and sound."
+                      ? "Apply this wallpaper first, then you can change its colors and sound."
                       : "Pick a wallpaper to change its colors and sound."}
                   </p>
                 )}
@@ -585,6 +623,12 @@ export default function App() {
                     Edit layouts
                   </button>
                 </div>
+                <Switch
+                  label="Own widgets for this wallpaper"
+                  checked={own}
+                  disabled={!view?.showing[screen] || view.set !== "main" || !!draft}
+                  onChange={(on) => void setOwn(on)}
+                />
               </>
             )}
           </aside>
@@ -635,10 +679,22 @@ export default function App() {
           onClose={() => setDialog(null)}
         />
       )}
+      {page !== "discover" && <Downloads />}
       <div id="toast" role="status" popover="manual" ref={toastBox}>
         <span>{toast?.text}</span>
         {toast?.undo && <button onClick={toast.undo}>Undo</button>}
       </div>
     </>
+  );
+}
+
+/** The small text above the preview that says what just changed. */
+function SavedNote({ note, live }: { note: Note; live: boolean }) {
+  const state = note.saved ? "saved" : live ? "saving…" : "not on your desktop yet";
+  return (
+    // A new key plays its animation again.
+    <span key={note.text} className={note.saved ? "saved" : undefined}>
+      {note.text}, {state}
+    </span>
   );
 }

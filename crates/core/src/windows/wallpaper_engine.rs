@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use serde::Deserialize;
@@ -98,10 +99,16 @@ pub fn mute(on: bool) -> Result<()> {
 }
 
 pub fn change(monitor: u32, values: &Values) -> Result<()> {
+    // One at a time, or an older value of a slider could arrive last.
+    static ORDER: Mutex<()> = Mutex::new(());
+    let _turn = ORDER.lock().unwrap_or_else(|e| e.into_inner());
+    let install = running_install()?;
+    // With one wallpaper for all screens, Wallpaper Engine only knows one monitor.
+    let monitor = install.monitors().map_or(monitor, |m| known_monitor(&m, monitor));
     // Wallpaper Engine cuts the settings out of the line itself, so quotes must stay as they are.
     let json = serde_json::to_string(values)?;
     let line = format!("-control applyProperties -properties RAW~({json})~END -monitor {monitor}");
-    launch_line(&running_install()?.exe(), &line)
+    launch_line(&install.exe(), &line)
 }
 
 pub fn settings(id: &str) -> Result<Vec<Setting>> {
@@ -186,6 +193,14 @@ fn split_monitor(id: &str) -> (&str, Option<u32>) {
     match id.rsplit_once('#').map(|(base, n)| (base, n.parse())) {
         Some((base, Ok(n))) => (base, Some(n)),
         _ => (id, None),
+    }
+}
+
+/// The monitor to change for a screen. One wallpaper for all screens counts as one monitor.
+fn known_monitor(monitors: &Monitors, wanted: u32) -> u32 {
+    match monitors.keys().next() {
+        Some(only) if monitors.len() == 1 => *only,
+        _ => wanted,
     }
 }
 
@@ -361,7 +376,8 @@ impl Adapter for WallpaperEngine {
             return Err(Error::msg("choose a wallpaper"));
         }
         let install = install()?;
-        let monitors: Vec<u32> = install.monitors()?.into_keys().collect();
+        let current = install.monitors()?;
+        let monitors: Vec<u32> = current.keys().copied().collect();
         let mut wanted = Monitors::new();
         for id in ids {
             let (id, monitor) = split_monitor(id);
@@ -371,7 +387,7 @@ impl Adapter for WallpaperEngine {
                 .join("project.json")
                 .to_string_lossy()
                 .into_owned();
-            match monitor {
+            match monitor.map(|n| known_monitor(&current, n)) {
                 Some(n) if monitors.contains(&n) => {
                     wanted.insert(n, file);
                 }
@@ -416,6 +432,13 @@ mod tests {
         let values = saved_values(&c, "sam", |f| f.contains("/1/"));
         assert_eq!((&values["volume"], values.len()), (&json!(0), 2));
         assert!(saved_values(&c, "kim", |_| true).is_empty());
+    }
+
+    #[test]
+    fn one_wallpaper_for_all_screens_is_one_monitor() {
+        let one = Monitors::from([(0, "a".into())]);
+        let two = Monitors::from([(0, "a".into()), (1, "b".into())]);
+        assert_eq!((known_monitor(&one, 1), known_monitor(&two, 1)), (0, 1));
     }
 
     #[test]

@@ -89,7 +89,6 @@ export const api = {
   apply: (label: string, selection: Selection) => invoke<Outcome[]>("apply", { label, selection }),
   applyWallpaper: (screen: number, id: string) =>
     invoke<Outcome[]>("apply_wallpaper", { screen, id }),
-  undo: () => invoke<Outcome[]>("undo"),
   restoreOriginal: () => invoke<Outcome[]>("restore_original"),
   saveProfile: (profile: Profile) => invoke<void>("save_profile", { profile }),
 
@@ -110,8 +109,11 @@ export const api = {
   launch: (target: string) => invoke<void>("launch", { target }),
   searchWorkshop: (text: string, page: number) =>
     invoke<Found[]>("search_workshop", { text, page }),
-  /** Subscribe and wait until it is on this PC. */
-  downloadWallpaper: (id: string) => invoke<void>("download_wallpaper", { id }),
+  /** Subscribe and wait until it is on this PC. False when it was cancelled. */
+  downloadWallpaper: (id: string) => invoke<boolean>("download_wallpaper", { id }),
+  cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
+  /** What the app took with this window closed. Memory in bytes, processor from 0 to 1. */
+  backgroundUse: () => invoke<{ memory: number; cpu: number } | null>("background_use"),
   mute: (on: boolean) => invoke<void>("mute", { on }),
   wallpaperSettings: (id: string) => invoke<WallpaperSetting[]>("wallpaper_settings", { id }),
   changeWallpaper: (screen: number, id: string, values: Record<string, unknown>, keep: boolean) =>
