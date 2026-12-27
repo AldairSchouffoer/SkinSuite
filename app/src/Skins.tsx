@@ -29,12 +29,12 @@ export function Skins(props: {
   const problem = props.tool?.installed ? props.tool.error : "Rainmeter isn't installed.";
   return (
     <>
-      <h2>Rainmeter skins</h2>
       {problem ? (
         <p className="note-line">{problem}</p>
       ) : (
         <>
           <input
+            id="search"
             type="search"
             placeholder="Search your skins"
             aria-label="Search your skins"

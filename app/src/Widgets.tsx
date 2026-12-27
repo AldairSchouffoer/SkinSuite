@@ -1,15 +1,11 @@
 // The widget gallery, and the settings of the selected widget.
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { api, type LiveData, type Shortcut, type Widget, type WidgetConfig } from "./api";
 import { Chips, Switch } from "./ui";
 import { LOOKS, lookOf, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
-import { FONTS, LOOK, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
-
-export const newConfig = (kind: string): WidgetConfig => ({
-  ...LOOK,
-  ...structuredClone(WIDGETS[kind].defaults),
-});
+import { newConfig } from "./widgets/new";
+import { FONTS, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
 
 // ---------- gallery ----------
 
@@ -42,9 +38,9 @@ const SAMPLE_CONFIG: Record<string, WidgetConfig> = {
   shortcuts: { items: ["Music", "Games", "Files"].map((name) => ({ name, path: "" })) },
 };
 
-function Tile(props: { kind: string; hour12: boolean; onAdd: (kind: string) => void }) {
+function Tile(props: { kind: string; hour12: boolean; on: boolean; onPick: (kind: string) => void }) {
   const shot = useRef<HTMLDivElement>(null);
-  const { kind, hour12 } = props;
+  const { kind, hour12, on } = props;
   useLayoutEffect(() => {
     const node = document.createElement("div");
     const body = document.createElement("div");
@@ -52,45 +48,53 @@ function Tile(props: { kind: string; hour12: boolean; onAdd: (kind: string) => v
     node.append(body);
     const widget = { type: kind, cfg: { ...newConfig(kind), ...SAMPLE_CONFIG[kind] } };
     setLook(widget.cfg, "plain");
+    const ink = on ? "#1b1c1f" : "#f3f3f1";
+    Object.assign(widget.cfg, { color: ink, accent: ink });
     styleWidget(node, widget, 540);
     fill(body, widget, { ...SAMPLE, settings: { ...SAMPLE.settings, hour12 } }, new Date());
     shot.current!.replaceChildren(node);
     // Shrink the sample to fit its tile.
-    const fit = Math.min(108 / node.offsetWidth, 62 / node.offsetHeight);
+    const { clientWidth, clientHeight } = shot.current!;
+    const fit = Math.min(clientWidth / node.offsetWidth, clientHeight / node.offsetHeight);
     node.style.fontSize = `${parseFloat(node.style.fontSize) * fit}px`;
-  }, [kind, hour12]);
+  }, [kind, hour12, on]);
   const { name } = WIDGETS[kind];
   return (
-    <button className="tile" aria-label={`Add ${name}`} onClick={() => props.onAdd(kind)}>
+    <button
+      className="tile"
+      aria-label={`${on ? "Remove" : "Add"} ${name}`}
+      aria-pressed={on}
+      onClick={() => props.onPick(kind)}
+    >
       <div className="shot" ref={shot} />
-      <span>{name}</span>
+      <span className="name">
+        <b>{name}</b>
+        <small>{on ? "On" : "Add"}</small>
+      </span>
     </button>
   );
 }
 
-export const Gallery = memo(function Gallery(props: {
+/** Every kind of widget. Clicking one adds it, or removes it when it is on. */
+export function Gallery(props: {
   hour12: boolean;
-  onAdd: (kind: string) => void;
+  widgets: Widget[];
+  onPick: (kind: string) => void;
 }) {
-  const groups = [...new Set(Object.values(WIDGETS).map((k) => k.group))];
   return (
-    <>
-      <h2>Add a widget</h2>
-      {groups.map((group) => (
-        <div key={group}>
-          <h3>{group}</h3>
-          <div className="tiles">
-            {Object.entries(WIDGETS)
-              .filter(([, k]) => k.group === group)
-              .map(([kind]) => (
-                <Tile key={kind} kind={kind} hour12={props.hour12} onAdd={props.onAdd} />
-              ))}
-          </div>
-        </div>
+    <div className="strip kinds-of-widget">
+      {Object.keys(WIDGETS).map((kind) => (
+        <Tile
+          key={kind}
+          kind={kind}
+          hour12={props.hour12}
+          on={props.widgets.some((w) => w.type === kind)}
+          onPick={props.onPick}
+        />
       ))}
-    </>
+    </div>
   );
-});
+}
 
 // ---------- inspector ----------
 
@@ -138,7 +142,7 @@ export function Inspector(props: {
   onChange: (key: string, value: unknown) => void;
   /** 0 and 1 are the edges, 0.5 is the middle, null keeps that direction. */
   onAlign: (x: number | null, y: number | null) => void;
-  onBack: () => void;
+  onCopy: () => void;
   onRemove: () => void;
 }) {
   const kind = WIDGETS[props.widget.type];
@@ -152,12 +156,15 @@ export function Inspector(props: {
   );
   return (
     <>
-      <div className="head">
-        <h2>{kind.name}</h2>
-        <button onClick={props.onBack}>All widgets</button>
-      </div>
+      <h1>{kind.name}</h1>
       <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
       {SIZE_FIELDS.map(input)}
+      <div className="where">
+        <b>Position</b>
+        <span>
+          {Math.round(props.widget.x * 100)}% across, {Math.round(props.widget.y * 100)}% down
+        </span>
+      </div>
       {kind.fields.map(input)}
       {LOOK_FIELDS.map(input)}
       <div className="pair">
@@ -174,7 +181,10 @@ export function Inspector(props: {
           ))}
         </div>
       </div>
-      <button className="danger" onClick={props.onRemove}>
+      <button className="outline" onClick={props.onCopy}>
+        Add another
+      </button>
+      <button className="outline" onClick={props.onRemove}>
         Remove widget
       </button>
     </>

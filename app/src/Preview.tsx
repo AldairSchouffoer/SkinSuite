@@ -1,0 +1,91 @@
+// A screen with its wallpaper and widgets, drawn by the same code as the desktop.
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { useEffect, useRef, type ReactNode } from "react";
+import type { LiveData, Screen, Widget } from "./api";
+import { Stage } from "./widgets/stage.js";
+import { readWall } from "./widgets/wall";
+
+const newStage = (edit: boolean) => {
+  const root = Object.assign(document.createElement("div"), { className: "stage", inert: !edit });
+  return { root, stage: new Stage(root, { width: 1920, height: 1080, edit }) };
+};
+
+/** The one you edit. It draws itself outside React. */
+export const editor = newStage(true);
+
+// One for each screen on the Home page, kept because a stage never stops its clock.
+const small = new Map<number, ReturnType<typeof newStage>>();
+let latest: LiveData | null = null;
+
+function smallStage(index: number) {
+  let it = small.get(index);
+  if (!it) {
+    small.set(index, (it = newStage(false)));
+    if (latest) it.stage.setData(latest);
+  }
+  return it;
+}
+
+export function drawAll(data: LiveData) {
+  latest = data;
+  editor.stage.setData(data);
+  for (const { stage } of small.values()) stage.setData(data);
+}
+
+/** Fills its box with one screen, at the shape of that screen. */
+function Picture(props: {
+  screen: Screen;
+  image: string | null;
+  on: ReturnType<typeof newStage>;
+  children?: ReactNode;
+}) {
+  const frame = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const { screen, image, on } = props;
+
+  useEffect(() => {
+    const fit = () => {
+      const zoom = frame.current!.clientWidth / screen.width;
+      if (zoom) on.stage.resize(screen.width, screen.height, zoom);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(frame.current!);
+    return () => observer.disconnect();
+  }, [on, screen.width, screen.height]);
+
+  useEffect(() => host.current!.replaceChildren(on.root), [on]);
+
+  useEffect(() => {
+    let current = true;
+    void readWall(image).then((wall) => current && on.stage.setWall(wall));
+    return () => void (current = false);
+  }, [on, image]);
+
+  return (
+    <div className="screen" ref={frame} style={{ aspectRatio: `${screen.width} / ${screen.height}` }}>
+      {image && <img alt="" src={convertFileSrc(image)} />}
+      <div ref={host} />
+      {props.children}
+    </div>
+  );
+}
+
+export function EditorPreview(props: { screen: Screen; image: string | null; hint: boolean }) {
+  const { width, height } = props.screen;
+  return (
+    <div id="fit">
+      {/* As large as fits in both directions. */}
+      <div style={{ width: `min(100cqw, 100cqh * ${width / height})` }}>
+        <Picture screen={props.screen} image={props.image} on={editor}>
+          {props.hint && <p id="hint">Open Widgets below and click one to place it here</p>}
+        </Picture>
+      </div>
+    </div>
+  );
+}
+
+export function SmallPreview(props: { screen: Screen; image: string | null; widgets: Widget[] }) {
+  const on = smallStage(props.screen.index);
+  useEffect(() => on.stage.set(structuredClone(props.widgets)), [on, props.widgets]);
+  return <Picture screen={props.screen} image={props.image} on={on} />;
+}

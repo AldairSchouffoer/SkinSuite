@@ -42,6 +42,8 @@ export type Settings = {
   units: "c" | "f";
   hour12: boolean;
   visible: boolean;
+  /** Changes in the editor go to the desktop right away. */
+  live: boolean;
   screenMap: Record<number, number>;
 };
 export type Screen = { index: number; label: string; width: number; height: number };
@@ -90,7 +92,7 @@ export const api = {
   pickPhoto: () => invoke<string | null>("pick_photo"),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
-  openWorkshop: () => invoke<void>("open_workshop"),
+  openWorkshop: (search?: string) => invoke<void>("open_workshop", { search }),
   getStartup: () => invoke<boolean>("get_startup"),
   setStartup: (on: boolean) => invoke<void>("set_startup", { on }),
 };

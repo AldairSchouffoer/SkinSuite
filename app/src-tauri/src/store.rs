@@ -19,6 +19,8 @@ pub struct Settings {
     pub units: String,
     pub hour12: bool,
     pub visible: bool,
+    /// Changes in the editor go to the desktop right away.
+    pub live: bool,
     /// Screen -> Wallpaper Engine monitor, where the two disagree.
     pub screen_map: BTreeMap<u32, u32>,
 }
@@ -30,6 +32,7 @@ impl Default for Settings {
             units: "c".into(),
             hour12: false,
             visible: true,
+            live: true,
             screen_map: BTreeMap::new(),
         }
     }
