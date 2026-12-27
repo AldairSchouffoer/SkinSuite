@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: backdrop:; style-src 'self' 'unsafe-inline'; frame-src https:">
+<title>Backdrop</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="widgets.css">
+<link rel="stylesheet" href="control.css">
+
+<main>
+  <section id="library" aria-label="Wallpapers">
+    <header><h1>Wallpapers</h1><button id="workshop" class="link">Get more</button></header>
+    <input id="search" type="search" placeholder="Search your wallpapers" aria-label="Search your wallpapers">
+    <div id="types" class="chips" role="group" aria-label="Type"></div>
+    <div id="grid"></div>
+  </section>
+
+  <section id="center" aria-label="Preview">
+    <header>
+      <div id="screens" class="chips" role="group" aria-label="Screen"></div>
+      <div class="gap"></div>
+      <button id="settings-open">Settings</button>
+      <button id="arrange" class="primary">Arrange on desktop</button>
+    </header>
+    <div id="fit"><div id="preview"><img id="wall" alt="" hidden><div id="stage"></div><p id="hint" hidden></p></div></div>
+    <footer>
+      <div><strong id="now-title"></strong><span id="now-sub"></span></div>
+      <label class="switch"><input id="own" type="checkbox"><i></i><span>Separate widgets for this wallpaper</span></label>
+    </footer>
+  </section>
+
+  <section id="side" aria-label="Widgets"></section>
+</main>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <div class="field"><label for="place">City for weather</label>
+    <form id="place-form"><input id="place" type="text" placeholder="Type a city" autocomplete="off"><button>Search</button></form>
+    <div id="places"></div><small class="credit">Weather by Open-Meteo.com</small></div>
+  <div class="field"><span>Temperature</span><div id="units" class="chips"></div></div>
+  <div class="field"><span>Time</span><div id="hours" class="chips"></div></div>
+  <label class="switch"><input id="startup" type="checkbox"><i></i><span>Start with Windows</span></label>
+  <label class="switch"><input id="visible" type="checkbox"><i></i><span>Show widgets on the desktop</span></label>
+  <div class="field" id="map-field"><span>Which Wallpaper Engine monitor each screen is</span><div id="map"></div></div>
+  <div class="field"><span id="steam-state"></span><button id="steam">Choose Steam folder</button></div>
+  <div class="actions"><button id="settings-close" class="primary">Done</button></div>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
+
+<script src="widgets.js"></script>
+<script src="stage.js"></script>
+<script src="control.js"></script>
+</html>

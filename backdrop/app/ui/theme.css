@@ -1,0 +1,16 @@
+/* Everything about the look of the main window that is meant to be swapped lives here. */
+:root {
+  color-scheme: dark;
+  --bg: #15171a;
+  --surface: #1d2024;
+  --raised: #282c31;
+  --line: #33383e;
+  --text: #eceef0;
+  --muted: #a3abb3;
+  --accent-ui: #ff9b71;
+  --on-accent: #15171a;
+  --danger: #ff8080;
+  --radius: 8px;
+  --radius-small: 6px;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "backdrop",
+  "productName": "Backdrop",
+  "version": "1.0.0",
+  "description": "Widgets on top of any Wallpaper Engine wallpaper",
+  "main": "main.js",
+  "private": true
+}
