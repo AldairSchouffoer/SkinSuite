@@ -2,13 +2,12 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { api, type Item, type Outcome, type State, type View, type Widget } from "./api";
 import { HelpDialog, ProfilesDialog, SetsDialog, SettingsDialog } from "./Dialogs";
-import { Discover } from "./Discover";
 import { History } from "./history";
 import { Home } from "./Home";
+import { inOrder, Library } from "./Library";
 import { startLive } from "./live";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Skins } from "./Skins";
-import { inOrder, Wallpapers } from "./Strip";
 import { Check, Chips } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { setLook } from "./widgets/looks";
@@ -40,8 +39,8 @@ export default function App() {
   const [items, setItems] = useState<Record<string, Item[]>>({});
   const [picked, setScreen] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [page, setPage] = useState<"home" | "editor" | "discover">("home");
-  const [row, setRow] = useState<"wallpapers" | "widgets" | "skins">("wallpapers");
+  const [page, setPage] = useState<"home" | "editor">("editor");
+  const [side, setSide] = useState<"widgets" | "skins">("widgets");
   const [dialog, setDialog] = useState<"settings" | "profiles" | "sets" | "help" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -252,7 +251,10 @@ export default function App() {
 
   useEffect(() => {
     stage.onChange = (_, group) => save(group);
-    stage.onSelect = setSelected;
+    stage.onSelect = (id) => {
+      setSelected(id);
+      if (id) setSide("widgets");
+    };
     stage.onCommand = (name, id) => name === "remove" && remove(id);
   }, [save, remove]);
 
@@ -302,11 +304,25 @@ export default function App() {
     [view?.screens],
   );
 
+  const discover = useCallback(
+    () => void api.openWorkshop().catch((e) => setToast({ text: String(e) })),
+    [],
+  );
   const edit = (on: number) => {
     setScreen(on);
     setPage("editor");
   };
   const area = view?.screens[screen];
+  const tabs = tool(SKINS)?.installed ? (
+    <Chips
+      label="Panel"
+      options={[["widgets", "Widgets"], ["skins", "Rainmeter"]]}
+      value={side}
+      onPick={setSide}
+    />
+  ) : (
+    <h2>Widgets</h2>
+  );
 
   return (
     <>
@@ -320,7 +336,7 @@ export default function App() {
                 Undo {NOT_PROFILES[tools.undo] ?? "set"}
               </button>
             )}
-            <button onClick={() => setPage("discover")}>Discover</button>
+            <button onClick={discover}>Discover</button>
             <button className="plain" onClick={() => setDialog("help")}>Help</button>
             <button className="plain" onClick={() => setDialog("settings")}>Settings</button>
           </header>
@@ -343,21 +359,33 @@ export default function App() {
         </main>
       )}
 
-      {page === "discover" && (
-        <main className="page">
-          <Discover onHome={() => setPage("home")} onError={(text) => setToast({ text })} />
-        </main>
-      )}
-
       {page === "editor" && (
         <main id="editor">
           <header>
             <button onClick={() => setPage("home")}>Home</button>
-            <button onClick={() => setPage("discover")}>Discover</button>
+            <button onClick={discover}>Discover</button>
             {screens.length > 1 && (
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
             )}
             <div className="gap" />
+            <button
+              className="step plain"
+              aria-label="Undo widget change"
+              title="Undo widget change (Ctrl+Z)"
+              disabled={!history.canUndo}
+              onClick={() => step("undo")}
+            >
+              ↶
+            </button>
+            <button
+              className="step plain"
+              aria-label="Redo widget change"
+              title="Redo widget change (Ctrl+Y)"
+              disabled={!history.canRedo}
+              onClick={() => step("redo")}
+            >
+              ↷
+            </button>
             <Check
               label="Own widgets for this wallpaper"
               checked={own}
@@ -389,6 +417,21 @@ export default function App() {
             )}
           </header>
 
+          <Library
+            items={wallpapers ?? null}
+            problem={
+              wallpaperTool
+                ? wallpaperTool.installed
+                  ? wallpaperTool.error
+                  : "Wallpaper Engine isn't installed."
+                : null
+            }
+            showing={shown}
+            busy={busy}
+            onUse={pick}
+            onMore={discover}
+          />
+
           {area ? (
             <EditorPreview
               screen={area}
@@ -399,8 +442,18 @@ export default function App() {
             <div id="fit" />
           )}
 
-          <aside aria-label="Selected widget">
-            {widget ? (
+          <aside key={widget?.id ?? side} aria-label="Widgets">
+            {side === "skins" ? (
+              <>
+                {tabs}
+                <Skins
+                  tool={tool(SKINS)}
+                  items={items[SKINS] ?? null}
+                  busy={!!busy}
+                  onChange={(ids) => void run("skins", () => api.apply("Skins", { [SKINS]: ids }))}
+                />
+              </>
+            ) : widget ? (
               <Inspector
                 key={widget.id}
                 widget={widget}
@@ -415,12 +468,22 @@ export default function App() {
                   save();
                 }}
                 onAlign={(x, y) => stage.align(x, y)}
+                onBack={() => stage.select(null)}
                 onCopy={() => add(widget.type, structuredClone(widget.cfg))}
                 onRemove={() => remove(widget.id)}
               />
             ) : (
               <>
-                <p>Click a widget in the preview to change it, or drag it to move it.</p>
+                {tabs}
+                <Gallery
+                  hour12={settings?.hour12 ?? false}
+                  widgets={stage.widgets}
+                  onPick={(kind) => {
+                    const on = stage.widgets.filter((w) => w.type === kind).at(-1);
+                    if (on) remove(on.id);
+                    else add(kind);
+                  }}
+                />
                 <div className="field">
                   <label htmlFor="set">Widget layout</label>
                   <select
@@ -442,74 +505,6 @@ export default function App() {
               </>
             )}
           </aside>
-
-          <section id="row" aria-label="Wallpapers and widgets">
-            <div className="tabs" role="group" aria-label="Row">
-              <button aria-pressed={row === "wallpapers"} onClick={() => setRow("wallpapers")}>
-                Wallpapers
-              </button>
-              <button aria-pressed={row === "widgets"} onClick={() => setRow("widgets")}>
-                Widgets
-              </button>
-              {tool(SKINS)?.installed && (
-                <button aria-pressed={row === "skins"} onClick={() => setRow("skins")}>
-                  Rainmeter
-                </button>
-              )}
-              <button
-                className="step"
-                aria-label="Undo widget change"
-                title="Undo widget change (Ctrl+Z)"
-                disabled={!history.canUndo}
-                onClick={() => step("undo")}
-              >
-                ↶
-              </button>
-              <button
-                className="step"
-                aria-label="Redo widget change"
-                title="Redo widget change (Ctrl+Y)"
-                disabled={!history.canRedo}
-                onClick={() => step("redo")}
-              >
-                ↷
-              </button>
-            </div>
-            {row === "wallpapers" && (
-              <Wallpapers
-                items={wallpapers ?? null}
-                problem={
-                  wallpaperTool
-                    ? wallpaperTool.installed
-                      ? wallpaperTool.error
-                      : "Wallpaper Engine isn't installed."
-                    : null
-                }
-                showing={shown}
-                busy={busy}
-                onUse={pick}
-              />
-            )}
-            {row === "widgets" && (
-              <Gallery
-                hour12={settings?.hour12 ?? false}
-                widgets={stage.widgets}
-                onPick={(kind) => {
-                  const on = stage.widgets.filter((w) => w.type === kind).at(-1);
-                  if (on) remove(on.id);
-                  else add(kind);
-                }}
-              />
-            )}
-            {row === "skins" && (
-              <Skins
-                tool={tool(SKINS)}
-                items={items[SKINS] ?? null}
-                busy={!!busy}
-                onChange={(ids) => void run("skins", () => api.apply("Skins", { [SKINS]: ids }))}
-              />
-            )}
-          </section>
         </main>
       )}
 

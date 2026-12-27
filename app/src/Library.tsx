@@ -1,0 +1,103 @@
+// Your wallpapers, beside the editor.
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import type { Item } from "./api";
+import { Chips } from "./ui";
+
+const TYPE_NAMES: Record<string, string> = {
+  scene: "Scene",
+  web: "Web",
+  video: "Video",
+};
+const typeOf = (item: Item) => (item.kind in TYPE_NAMES ? item.kind : "other");
+
+/** Newest first, the order here and of "Next wallpaper". */
+export const inOrder = (items: Item[]) =>
+  [...items].sort((a, b) => (b.added ?? 0) - (a.added ?? 0));
+
+export const Library = memo(function Library(props: {
+  /** In order. Null while they are being looked up. */
+  items: Item[] | null;
+  problem: string | null;
+  showing?: string;
+  busy: string | null;
+  onUse: (id: string) => void;
+  onMore: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [type, setType] = useState("all");
+  const items = props.items ?? [];
+
+  const types = useMemo(() => {
+    const found = new Set(items.map(typeOf));
+    const named = [...Object.entries(TYPE_NAMES), ["other", "Other"] as [string, string]];
+    return [["all", "All"], ...named.filter(([t]) => found.has(t))] as [string, string][];
+  }, [props.items]);
+
+  const shown = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return items
+      .filter((i) => type === "all" || typeOf(i) === type)
+      .filter((i) => {
+        const text = `${i.title} ${i.tags.join(" ")}`.toLowerCase();
+        return words.every((w) => text.includes(w));
+      });
+  }, [props.items, search, type]);
+
+  // Bring the wallpaper that is on now into view, once.
+  const grid = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  useEffect(() => {
+    const on = grid.current!.querySelector("[aria-pressed=true]");
+    if (placed.current || !on) return;
+    placed.current = true;
+    on.scrollIntoView({ block: "center" });
+  }, [shown, props.showing]);
+
+  const empty =
+    props.problem ??
+    (!props.items
+      ? "Looking for wallpapers…"
+      : items.length
+        ? "No wallpapers match. Try another word or type."
+        : 'No wallpapers downloaded yet. Use "Get more" to open the Workshop.');
+
+  return (
+    <section id="library" aria-label="Wallpapers">
+      <div className="head">
+        <h2>Wallpapers</h2>
+        <button className="link" onClick={props.onMore}>
+          Get more
+        </button>
+      </div>
+      <input
+        type="search"
+        placeholder={`Search ${items.length} wallpapers`}
+        aria-label="Search wallpapers"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <Chips label="Type" options={types} value={type} onPick={setType} />
+      <div className="walls" ref={grid}>
+        {shown.length === 0 && <p className="note-line">{empty}</p>}
+        {/* Pictures load once they come into view, so hundreds stay fast. */}
+        {shown.map((item) => (
+          <button
+            key={item.id}
+            className={`wall${item.id === props.busy ? " busy" : ""}`}
+            title={item.title}
+            aria-pressed={item.id === props.showing}
+            onClick={() => props.onUse(item.id)}
+          >
+            {item.preview ? (
+              <img className="thumb" loading="lazy" alt="" src={convertFileSrc(item.preview)} />
+            ) : (
+              <div className="thumb" />
+            )}
+            <span>{item.title}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+});

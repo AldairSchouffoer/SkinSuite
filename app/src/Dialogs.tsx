@@ -270,8 +270,12 @@ export function HelpDialog(props: { onClose: () => void }) {
   return (
     <Dialog title="Help" onClose={props.onClose}>
       <ol className="help">
-        <li>Click Edit under a screen, then pick a wallpaper in the row at the bottom.</li>
-        <li>Open Widgets above that row and click one to add it. Click it again to remove it.</li>
+        <li>Pick a wallpaper on the left. Home shows all your screens and sets.</li>
+        <li>Click a widget on the right to add it. Click it again to remove it.</li>
+        <li>
+          Discover shows the Wallpaper Engine Workshop. Subscribe to a wallpaper in Steam and it
+          appears here once it has downloaded.
+        </li>
         <li>Drag a widget to move it, and drag its dot to resize it.</li>
         <li>Click a widget to change its style, text and other settings.</li>
         <li>

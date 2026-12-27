@@ -34,7 +34,6 @@ export function Skins(props: {
       ) : (
         <>
           <input
-            id="search"
             type="search"
             placeholder="Search your skins"
             aria-label="Search your skins"

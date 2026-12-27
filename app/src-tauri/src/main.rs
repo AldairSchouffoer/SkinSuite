@@ -5,6 +5,7 @@ mod overlays;
 mod sets;
 mod store;
 mod system;
+mod workshop;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -245,26 +246,9 @@ async fn launch(app: AppHandle, target: String) -> Reply<()> {
     app.opener().open_path(target, None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Make text safe to put in a web address.
-fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|b| match b {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(b).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
 #[tauri::command]
-async fn open_workshop(app: AppHandle, search: Option<String>) -> Reply<()> {
-    let url = match search.filter(|s| !s.is_empty()) {
-        Some(search) => {
-            let browse = "https://steamcommunity.com/workshop/browse/?appid=431960&searchtext=";
-            format!("steam://openurl/{browse}{}", encode(&search))
-        }
-        None => "steam://url/SteamWorkshopPage/431960".into(),
-    };
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+async fn open_workshop(app: AppHandle) -> Reply<()> {
+    workshop::open(&app)
 }
 
 #[tauri::command]

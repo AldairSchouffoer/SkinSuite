@@ -54,9 +54,15 @@ function Tile(props: { kind: string; hour12: boolean; on: boolean; onPick: (kind
     fill(body, widget, { ...SAMPLE, settings: { ...SAMPLE.settings, hour12 } }, new Date());
     shot.current!.replaceChildren(node);
     // Shrink the sample to fit its tile.
-    const { clientWidth, clientHeight } = shot.current!;
-    const fit = Math.min(clientWidth / node.offsetWidth, clientHeight / node.offsetHeight);
-    node.style.fontSize = `${parseFloat(node.style.fontSize) * fit}px`;
+    const fit = () => {
+      const { clientWidth, clientHeight } = shot.current!;
+      const by = Math.min(clientWidth / node.offsetWidth, clientHeight / node.offsetHeight);
+      if (by) node.style.fontSize = `${parseFloat(node.style.fontSize) * by}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(shot.current!);
+    return () => observer.disconnect();
   }, [kind, hour12, on]);
   const { name } = WIDGETS[kind];
   return (
@@ -69,7 +75,7 @@ function Tile(props: { kind: string; hour12: boolean; on: boolean; onPick: (kind
       <div className="shot" ref={shot} />
       <span className="name">
         <b>{name}</b>
-        <small>{on ? "On" : "Add"}</small>
+        {on && <small>On</small>}
       </span>
     </button>
   );
@@ -82,7 +88,7 @@ export function Gallery(props: {
   onPick: (kind: string) => void;
 }) {
   return (
-    <div className="strip kinds-of-widget">
+    <div className="tiles">
       {Object.keys(WIDGETS).map((kind) => (
         <Tile
           key={kind}
@@ -142,6 +148,7 @@ export function Inspector(props: {
   onChange: (key: string, value: unknown) => void;
   /** 0 and 1 are the edges, 0.5 is the middle, null keeps that direction. */
   onAlign: (x: number | null, y: number | null) => void;
+  onBack: () => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
@@ -156,7 +163,10 @@ export function Inspector(props: {
   );
   return (
     <>
-      <h1>{kind.name}</h1>
+      <div className="head">
+        <h1>{kind.name}</h1>
+        <button onClick={props.onBack}>All widgets</button>
+      </div>
       <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
       {SIZE_FIELDS.map(input)}
       <div className="where">

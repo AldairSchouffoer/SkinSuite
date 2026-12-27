@@ -92,7 +92,7 @@ export const api = {
   pickPhoto: () => invoke<string | null>("pick_photo"),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
-  openWorkshop: (search?: string) => invoke<void>("open_workshop", { search }),
+  openWorkshop: () => invoke<void>("open_workshop"),
   getStartup: () => invoke<boolean>("get_startup"),
   setStartup: (on: boolean) => invoke<void>("set_startup", { on }),
 };

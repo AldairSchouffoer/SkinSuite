@@ -82,7 +82,7 @@ export function EditorPreview(props: { screen: Screen; image: string | null; hin
       {/* As large as fits in both directions. */}
       <div style={{ width: `min(100cqw, 100cqh * ${width / height})` }}>
         <Picture screen={props.screen} image={props.image} on={editor}>
-          {props.hint && <p id="hint">Open Widgets below and click one to place it here</p>}
+          {props.hint && <p id="hint">Click a widget on the right to place it here</p>}
         </Picture>
       </div>
     </div>
