@@ -27,6 +27,7 @@ struct Project {
     kind: Option<String>,
     file: Option<String>,
     preview: Option<String>,
+    contentrating: Option<String>,
 }
 
 struct Install {
@@ -59,6 +60,12 @@ fn install() -> Result<Install> {
 
 fn read_project(dir: &Path) -> Option<Project> {
     serde_json::from_str(&decode(&fs::read(dir.join("project.json")).ok()?)).ok()
+}
+
+/// Wallpaper Engine rates items Everyone, Questionable or Mature. Older and
+/// built-in items have no rating.
+fn suitable_for_everyone(rating: Option<&str>) -> bool {
+    rating.is_none_or(|r| r.trim().is_empty() || r.trim().eq_ignore_ascii_case("everyone"))
 }
 
 /// Compare paths the way Windows does.
@@ -170,6 +177,9 @@ impl Adapter for WallpaperEngine {
             for entry in fs::read_dir(root).into_iter().flatten().flatten() {
                 let dir = entry.path();
                 let Some(project) = read_project(&dir) else { continue };
+                if !suitable_for_everyone(project.contentrating.as_deref()) {
+                    continue;
+                }
                 let kind = project.kind.unwrap_or_default().to_lowercase();
                 // "Application" wallpapers run arbitrary programs, so leave them out.
                 let runs_program = project.file.as_ref().is_none_or(|f| f.to_lowercase().ends_with(".exe"));
@@ -234,6 +244,14 @@ mod tests {
         let monitors = parse_monitors(&c, "sam").unwrap();
         assert_eq!(monitors[&0], "C:/a/x.mp4");
         assert_eq!(monitors[&1], "C:/b/y.mp4");
+    }
+
+    #[test]
+    fn leaves_out_adult_ratings() {
+        assert!(suitable_for_everyone(Some("Everyone")));
+        assert!(suitable_for_everyone(None));
+        assert!(!suitable_for_everyone(Some("Questionable")));
+        assert!(!suitable_for_everyone(Some("Mature")));
     }
 
     #[test]

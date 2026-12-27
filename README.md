@@ -52,4 +52,5 @@ To support another tool, implement `Adapter` and add it to `default_adapters`.
 
 - A wallpaper is applied to every monitor.
 - Wallpaper Engine must be running, and playlists aren't supported yet.
+- Wallpapers rated Questionable or Mature are never shown.
 - "Application" wallpapers are hidden because they run arbitrary programs.
