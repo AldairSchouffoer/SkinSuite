@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--base);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-dim: var(--dim);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-bad: var(--bad);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --base: #eef1ef;
+  --panel: #fbfcfb;
+  --line: #cfd6d2;
+  --ink: #17211d;
+  --dim: #55625c;
+  --accent: #0b6b50;
+  --on-accent: #ffffff;
+  --bad: #a4271c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --base: #111715;
+    --panel: #19211e;
+    --line: #2f3a35;
+    --ink: #e4ebe7;
+    --dim: #9aa8a1;
+    --accent: #6fd3ae;
+    --on-accent: #0b1d16;
+    --bad: #ff9c8f;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--base);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

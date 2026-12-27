@@ -1,0 +1,408 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::profile::file_stem;
+use crate::{Adapter, Error, Item, Profile, Result, Selection, ToolStatus};
+
+/// State of each changed tool before one apply.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct UndoEntry {
+    label: String,
+    snapshots: BTreeMap<String, Value>,
+}
+
+/// Result for one tool. One failing tool never stops the others.
+#[derive(Debug, Clone, Serialize)]
+pub struct Outcome {
+    pub tool: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct State {
+    pub tools: Vec<ToolStatus>,
+    pub profiles: Vec<Profile>,
+    /// Problems with individual profile files.
+    pub warnings: Vec<String>,
+    /// Label of the change that undo would revert.
+    pub undo: Option<String>,
+    pub undo_count: usize,
+}
+
+pub struct Engine {
+    dir: PathBuf,
+    adapters: Vec<Box<dyn Adapter>>,
+}
+
+impl Engine {
+    pub fn new(dir: PathBuf, adapters: Vec<Box<dyn Adapter>>) -> Self {
+        Self { dir, adapters }
+    }
+
+    /// Uses `~/.config/widgetengine`, like a Linux dotfile folder.
+    pub fn open_default() -> Result<Self> {
+        let home = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .ok_or_else(|| Error::msg("could not find your home folder"))?;
+        let dir = Path::new(&home).join(".config").join("widgetengine");
+        Ok(Self::new(dir, crate::default_adapters()))
+    }
+
+    pub fn state(&self) -> Result<State> {
+        let tools = self
+            .adapters
+            .iter()
+            .map(|a| {
+                let installed = a.installed();
+                let (active, error) = match installed.then(|| a.active()) {
+                    Some(Ok(active)) => (active, None),
+                    Some(Err(e)) => (Vec::new(), Some(e.to_string())),
+                    None => (Vec::new(), None),
+                };
+                ToolStatus {
+                    id: a.id(),
+                    name: a.name(),
+                    installed,
+                    running: a.running(),
+                    multiple: a.multiple(),
+                    active,
+                    error,
+                }
+            })
+            .collect();
+        let (profiles, warnings) = self.profiles()?;
+        let history = self.history()?;
+        Ok(State {
+            tools,
+            profiles,
+            warnings,
+            undo: history.last().map(|e| e.label.clone()),
+            undo_count: history.len(),
+        })
+    }
+
+    pub fn list(&self, tool: &str) -> Result<Vec<Item>> {
+        self.adapter(tool)?.list()
+    }
+
+    pub fn apply(&self, label: &str, selection: &Selection) -> Result<Vec<Outcome>> {
+        if selection.is_empty() {
+            return Err(Error::msg("nothing is selected"));
+        }
+        let mut outcomes = Vec::new();
+        let mut ready = Vec::new();
+        let mut snapshots = BTreeMap::new();
+        for (tool, ids) in selection {
+            let prepared = self.adapter(tool).and_then(|a| {
+                // Profiles can come from other people: only accept installed items.
+                let known = a.list()?;
+                if let Some(id) = ids.iter().find(|id| !known.iter().any(|i| &i.id == *id)) {
+                    return Err(Error::msg(format!("\"{id}\" is not installed on this PC")));
+                }
+                Ok((a, a.snapshot()?))
+            });
+            match prepared {
+                Ok((adapter, snapshot)) => {
+                    snapshots.insert(tool.clone(), snapshot);
+                    ready.push((adapter, ids));
+                }
+                Err(e) => outcomes.push(Outcome { tool: tool.clone(), error: Some(e.to_string()) }),
+            }
+        }
+        if ready.is_empty() {
+            return Ok(outcomes);
+        }
+
+        // Saved before anything changes, so a crash midway can still be undone.
+        let mut history = self.history()?;
+        history.push(UndoEntry { label: label.to_string(), snapshots });
+        self.save_history(&history)?;
+
+        for (adapter, ids) in ready {
+            outcomes.push(Outcome {
+                tool: adapter.id().to_string(),
+                error: adapter.apply(ids).err().map(|e| e.to_string()),
+            });
+        }
+        Ok(outcomes)
+    }
+
+    /// Revert the latest change.
+    pub fn undo(&self) -> Result<Vec<Outcome>> {
+        let mut history = self.history()?;
+        let entry = history.pop().ok_or_else(|| Error::msg("nothing to undo"))?;
+        let (outcomes, failed) = self.restore(&entry.snapshots);
+        if !failed.is_empty() {
+            history.push(UndoEntry { label: entry.label, snapshots: failed });
+        }
+        self.save_history(&history)?;
+        Ok(outcomes)
+    }
+
+    /// Return every tool to how it was before Widgetengine first changed it.
+    pub fn restore_original(&self) -> Result<Vec<Outcome>> {
+        let mut originals = BTreeMap::new();
+        for entry in self.history()? {
+            for (tool, snapshot) in entry.snapshots {
+                originals.entry(tool).or_insert(snapshot);
+            }
+        }
+        if originals.is_empty() {
+            return Err(Error::msg("nothing to restore"));
+        }
+        let (outcomes, failed) = self.restore(&originals);
+        let history = if failed.is_empty() {
+            Vec::new()
+        } else {
+            vec![UndoEntry { label: "Original setup".into(), snapshots: failed }]
+        };
+        self.save_history(&history)?;
+        Ok(outcomes)
+    }
+
+    /// Save a profile. Refuses to replace an existing one.
+    pub fn save_profile(&self, profile: &Profile) -> Result<()> {
+        let stem = file_stem(&profile.name)
+            .ok_or_else(|| Error::msg("use a name with letters or numbers"))?;
+        if profile.items.is_empty() {
+            return Err(Error::msg("nothing is selected"));
+        }
+        let path = self.dir.join("profiles").join(format!("{stem}.toml"));
+        if path.exists() {
+            return Err(Error::msg("a profile with that name already exists"));
+        }
+        write_atomic(&path, &toml::to_string_pretty(profile)?)
+    }
+
+    fn profiles(&self) -> Result<(Vec<Profile>, Vec<String>)> {
+        let dir = self.dir.join("profiles");
+        let (mut profiles, mut warnings) = (Vec::new(), Vec::new());
+        if !dir.exists() {
+            return Ok((profiles, warnings));
+        }
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.extension().is_none_or(|e| e != "toml") {
+                continue;
+            }
+            let parsed = fs::read_to_string(&path)
+                .map_err(Error::from)
+                .and_then(|text| toml::from_str::<Profile>(&text).map_err(Error::from));
+            match parsed {
+                Ok(profile) => profiles.push(profile),
+                Err(e) => warnings.push(format!("{}: {e}", path.display())),
+            }
+        }
+        profiles.sort_by_key(|p| p.name.to_lowercase());
+        Ok((profiles, warnings))
+    }
+
+    fn restore(
+        &self,
+        snapshots: &BTreeMap<String, Value>,
+    ) -> (Vec<Outcome>, BTreeMap<String, Value>) {
+        let (mut outcomes, mut failed) = (Vec::new(), BTreeMap::new());
+        for (tool, snapshot) in snapshots {
+            let error = self
+                .adapter(tool)
+                .and_then(|a| a.restore(snapshot))
+                .err()
+                .map(|e| e.to_string());
+            if error.is_some() {
+                failed.insert(tool.clone(), snapshot.clone());
+            }
+            outcomes.push(Outcome { tool: tool.clone(), error });
+        }
+        (outcomes, failed)
+    }
+
+    fn adapter(&self, id: &str) -> Result<&dyn Adapter> {
+        self.adapters
+            .iter()
+            .find(|a| a.id() == id)
+            .map(|a| a.as_ref())
+            .ok_or_else(|| Error::msg(format!("unknown tool \"{id}\"")))
+    }
+
+    fn history_path(&self) -> PathBuf {
+        self.dir.join("undo.json")
+    }
+
+    fn history(&self) -> Result<Vec<UndoEntry>> {
+        match fs::read_to_string(self.history_path()) {
+            Ok(text) => Ok(serde_json::from_str(&text)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn save_history(&self, history: &[UndoEntry]) -> Result<()> {
+        write_atomic(&self.history_path(), &serde_json::to_string_pretty(history)?)
+    }
+}
+
+/// Write beside the target, then swap, so a crash can't leave half a file.
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let temp = path.with_extension("tmp");
+    fs::write(&temp, text)?;
+    fs::rename(&temp, path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    #[derive(Clone)]
+    struct Fake {
+        id: &'static str,
+        active: Arc<Mutex<Vec<String>>>,
+        broken: Arc<AtomicBool>,
+    }
+
+    impl Fake {
+        fn new(id: &'static str) -> Self {
+            Self {
+                id,
+                active: Arc::new(Mutex::new(vec!["original".into()])),
+                broken: Arc::default(),
+            }
+        }
+        fn now(&self) -> Vec<String> {
+            self.active.lock().unwrap().clone()
+        }
+    }
+
+    impl Adapter for Fake {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+        fn name(&self) -> &'static str {
+            self.id
+        }
+        fn multiple(&self) -> bool {
+            true
+        }
+        fn installed(&self) -> bool {
+            true
+        }
+        fn running(&self) -> bool {
+            true
+        }
+        fn list(&self) -> Result<Vec<Item>> {
+            Ok(["original", "a", "b"]
+                .map(|id| Item {
+                    id: id.into(),
+                    title: id.into(),
+                    kind: String::new(),
+                    preview: None,
+                })
+                .into())
+        }
+        fn active(&self) -> Result<Vec<String>> {
+            Ok(self.now())
+        }
+        fn snapshot(&self) -> Result<Value> {
+            Ok(serde_json::to_value(self.now())?)
+        }
+        fn apply(&self, ids: &[String]) -> Result<()> {
+            if self.broken.load(Ordering::SeqCst) {
+                return Err(Error::msg("broken"));
+            }
+            *self.active.lock().unwrap() = ids.to_vec();
+            Ok(())
+        }
+        fn restore(&self, snapshot: &Value) -> Result<()> {
+            self.apply(&serde_json::from_value::<Vec<String>>(snapshot.clone())?)
+        }
+    }
+
+    fn setup() -> (tempfile::TempDir, Fake, Fake, Engine) {
+        let dir = tempfile::tempdir().unwrap();
+        let (x, y) = (Fake::new("x"), Fake::new("y"));
+        let engine = Engine::new(
+            dir.path().into(),
+            vec![Box::new(x.clone()), Box::new(y.clone())],
+        );
+        (dir, x, y, engine)
+    }
+
+    fn pick(pairs: &[(&str, &str)]) -> Selection {
+        pairs.iter().map(|(t, i)| (t.to_string(), vec![i.to_string()])).collect()
+    }
+
+    #[test]
+    fn undo_steps_back_one_change_at_a_time() {
+        let (_dir, x, y, engine) = setup();
+        engine.apply("1", &pick(&[("x", "a"), ("y", "a")])).unwrap();
+        engine.apply("2", &pick(&[("x", "b")])).unwrap();
+        engine.undo().unwrap();
+        assert_eq!((x.now(), y.now()), (vec!["a".to_string()], vec!["a".to_string()]));
+        engine.undo().unwrap();
+        assert_eq!((x.now(), y.now()), (vec!["original".to_string()], vec!["original".to_string()]));
+        assert!(engine.undo().is_err());
+    }
+
+    #[test]
+    fn restore_original_skips_intermediate_states() {
+        let (_dir, x, y, engine) = setup();
+        engine.apply("1", &pick(&[("x", "a")])).unwrap();
+        engine.apply("2", &pick(&[("x", "b"), ("y", "b")])).unwrap();
+        engine.restore_original().unwrap();
+        assert_eq!(x.now(), ["original"]);
+        assert_eq!(y.now(), ["original"]);
+        assert_eq!(engine.state().unwrap().undo_count, 0);
+    }
+
+    #[test]
+    fn one_broken_tool_does_not_stop_the_other() {
+        let (_dir, x, y, engine) = setup();
+        x.broken.store(true, Ordering::SeqCst);
+        let out = engine.apply("1", &pick(&[("x", "a"), ("y", "a")])).unwrap();
+        assert!(out.iter().any(|o| o.tool == "x" && o.error.is_some()));
+        assert_eq!(y.now(), ["a"]);
+    }
+
+    #[test]
+    fn failed_undo_can_be_retried() {
+        let (_dir, x, y, engine) = setup();
+        engine.apply("1", &pick(&[("x", "a"), ("y", "a")])).unwrap();
+        x.broken.store(true, Ordering::SeqCst);
+        engine.undo().unwrap();
+        assert_eq!(y.now(), ["original"]);
+        x.broken.store(false, Ordering::SeqCst);
+        engine.undo().unwrap();
+        assert_eq!(x.now(), ["original"]);
+    }
+
+    #[test]
+    fn unknown_items_change_nothing() {
+        let (_dir, x, _y, engine) = setup();
+        let out = engine.apply("1", &pick(&[("x", "C:\\evil.exe")])).unwrap();
+        assert!(out[0].error.is_some());
+        assert_eq!(x.now(), ["original"]);
+        assert_eq!(engine.state().unwrap().undo_count, 0);
+    }
+
+    #[test]
+    fn profiles_round_trip_and_are_not_overwritten() {
+        let (dir, _x, _y, engine) = setup();
+        let profile = Profile { name: "Late night".into(), items: pick(&[("x", "a\\b.ini")]) };
+        engine.save_profile(&profile).unwrap();
+        assert!(engine.save_profile(&profile).is_err());
+        fs::write(dir.path().join("profiles/bad.toml"), "nope").unwrap();
+        let state = engine.state().unwrap();
+        assert_eq!(state.profiles, [profile]);
+        assert_eq!(state.warnings.len(), 1);
+    }
+}

@@ -1,0 +1,7 @@
+[package]
+name = "widgetctl"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+widgetengine-core = { path = "../core" }
