@@ -125,8 +125,8 @@ Good to know:
 - **Tint** needs `--tint`: a deep colour picked from the wallpaper's preview image.
   Keep it dark enough for white text.
 - **Plain** on a light wallpaper needs dark text. Add the class `ink-dark` then.
-- The styles are drawn for the clock, date, weather, forecast, sun, PC status,
-  countdown and to-do widgets. Check the others when you add them.
+- The styles were checked on the clock, date, weather, sun, PC status and to-do
+  widgets. Check the other ten when you add them.
 
 ## Sample content
 
