@@ -8,9 +8,8 @@ Kept up to date while the design is built on the branch `new-design`.
 - **Widget styles**: all 12, in `app/src/widgets/looks.css`, `looks.json` and `looks.ts`. The style is saved as
   `look`. Widgets with the old `panel` setting keep working. Tint and the dark text for Plain are read from the
   wallpaper's preview picture in `wall.ts`.
-- **Home** (`Home.tsx`): a preview per screen, Next wallpaper, Edit, sets (the saved profiles) and the switches.
 - **Live editing** (`live` in the settings, on by default): when off, changes wait in `drafts` in `App.tsx` until
-  "Set as wallpaper". When on, that button is hidden because changes show right away.
+  Apply or Done.
 - **Flow**: the app opens on Home, Edit opens the editor, Discover finds new wallpapers. Back goes to the page you
   came from (`trail` in `App.tsx`).
 - **Editor** (`App.tsx`, `Preview.tsx`, `Recent.tsx`, `Library.tsx`, `Widgets.tsx`): widgets are on the right. The row at
@@ -21,7 +20,7 @@ Kept up to date while the design is built on the branch `new-design`.
 - **Arrange on desktop** (`overlay.html`, `overlay.ts`): the bar with styles, size, Remove, widgets, Undo and Done.
 - **Done** leaves the editor and says what was saved. The line above the preview says what just changed. With live
   editing off, Apply and Done put the changes on the desktop.
-- **Home** shows recent and less recent wallpapers. Sets are behind the Sets button, switches are in Settings, and the
+- **Home** (`Home.tsx`) has a preview per screen and shows recent and less recent wallpapers. Sets are behind the Sets button, switches are in Settings, and the
   live editing switch is in the editor. There is no undo for wallpapers: pick an earlier one from the recent ones.
 - **Library** (`Library.tsx`) opens from Home and from the editor.
 - **Movement**: `glide` in `ui.tsx` changes pages with a view transition, the rest is at the end of `styles.css`.
