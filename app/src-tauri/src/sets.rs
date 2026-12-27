@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
-use widgetengine_core::{Adapter, Error, Item, Result};
+use widgetengine_core::{Adapter, Error, Item, Result, WIDGET_SETS};
 
 use crate::store::{Store, MAIN};
 
@@ -19,7 +19,7 @@ impl WidgetSets {
 
 impl Adapter for WidgetSets {
     fn id(&self) -> &'static str {
-        "widgets"
+        WIDGET_SETS
     }
     fn name(&self) -> &'static str {
         "Widgets"
@@ -46,6 +46,9 @@ impl Adapter for WidgetSets {
     }
     fn active(&self) -> Result<Vec<String>> {
         Ok(vec![self.store().set().to_string()])
+    }
+    fn missing(&self, _id: &str) -> String {
+        "that widget set was deleted or is not on this PC".into()
     }
     fn snapshot(&self) -> Result<Value> {
         Ok(self.store().set().into())

@@ -42,6 +42,10 @@ pub trait Adapter: Send + Sync {
     fn item_id<'a>(&self, id: &'a str) -> &'a str {
         id
     }
+    /// What to say when a profile asks for an item that isn't there.
+    fn missing(&self, id: &str) -> String {
+        format!("\"{id}\" is not installed on this PC")
+    }
     /// Everything needed to return to the present state.
     fn snapshot(&self) -> Result<Value>;
     /// Make `ids` active in place of what they replace. Must confirm the tool really changed.

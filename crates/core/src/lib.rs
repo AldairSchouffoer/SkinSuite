@@ -13,7 +13,7 @@ mod text;
 mod windows;
 
 pub use adapter::{Adapter, Item, ToolStatus};
-pub use engine::{Engine, Outcome, State};
+pub use engine::{Engine, Outcome, State, WIDGET_SETS};
 pub use error::{Error, Result};
 pub use profile::{Profile, Selection};
 

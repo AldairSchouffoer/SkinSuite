@@ -8,6 +8,9 @@ use serde_json::Value;
 use crate::profile::file_stem;
 use crate::{Adapter, Error, Item, Profile, Result, Selection, ToolStatus};
 
+/// Tool id of the app's widget sets. Only the app can change them, because it keeps them in memory.
+pub const WIDGET_SETS: &str = "widgets";
+
 /// State of each changed tool before one apply.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct UndoEntry {
@@ -115,7 +118,7 @@ impl Engine {
                 // Profiles can come from other people: only accept installed items.
                 let known = a.list()?;
                 if let Some(id) = ids.iter().find(|id| !known.iter().any(|i| i.id == a.item_id(id))) {
-                    return Err(Error::msg(format!("\"{id}\" is not installed on this PC")));
+                    return Err(Error::msg(a.missing(id)));
                 }
                 Ok((a, a.snapshot()?))
             });
@@ -239,7 +242,10 @@ impl Engine {
             .iter()
             .find(|a| a.id() == id)
             .map(|a| a.as_ref())
-            .ok_or_else(|| Error::msg(format!("unknown tool \"{id}\"")))
+            .ok_or_else(|| match id {
+                WIDGET_SETS => Error::msg("open Widgetengine to change or undo widget sets"),
+                _ => Error::msg(format!("unknown tool \"{id}\"")),
+            })
     }
 
     fn history_path(&self) -> PathBuf {
@@ -399,6 +405,25 @@ mod tests {
         x.broken.store(false, Ordering::SeqCst);
         engine.undo().unwrap();
         assert_eq!(x.now(), ["original"]);
+    }
+
+    #[test]
+    fn widget_sets_wait_for_the_app() {
+        let (dir, x, y, engine) = setup();
+        // The app has widget sets, the command line doesn't.
+        let mut app = Engine::new(dir.path().into(), vec![Box::new(x.clone())]);
+        let sets = Fake { id: WIDGET_SETS, ..y.clone() };
+        app.add_adapter(Box::new(sets.clone()));
+        app.apply("1", &pick(&[("x", "a"), (WIDGET_SETS, "a")])).unwrap();
+
+        let out = engine.undo().unwrap();
+        let error = out.iter().find(|o| o.tool == WIDGET_SETS).unwrap().error.clone().unwrap();
+        assert!(error.contains("open Widgetengine"), "{error}");
+        assert_eq!((x.now(), sets.now()), (vec!["original".to_string()], vec!["a".to_string()]));
+
+        app.undo().unwrap();
+        assert_eq!(sets.now(), ["original"]);
+        assert_eq!(app.state().unwrap().undo_count, 0);
     }
 
     #[test]

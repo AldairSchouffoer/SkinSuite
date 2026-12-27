@@ -68,7 +68,7 @@ To add a widget, add an entry to `widgets.js`. To support another tool, implemen
 
 ## Known limits
 
-- `widgetctl` can't switch widget sets, because the app keeps those.
+- `widgetctl` can't switch or undo widget sets, because the app keeps those.
 - Wallpaper Engine must be running, and playlists aren't supported yet.
 - Wallpapers rated Questionable or Mature are never shown.
 - "Application" wallpapers are hidden because they run arbitrary programs.
