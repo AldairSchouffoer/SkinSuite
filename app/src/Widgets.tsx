@@ -2,6 +2,7 @@
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { api, type LiveData, type Shortcut, type Widget, type WidgetConfig } from "./api";
 import { Chips, Switch } from "./ui";
+import { LOOKS, lookOf, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
 import { FONTS, LOOK, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
 
@@ -49,7 +50,8 @@ function Tile(props: { kind: string; hour12: boolean; onAdd: (kind: string) => v
     const body = document.createElement("div");
     body.className = "body";
     node.append(body);
-    const widget = { type: kind, cfg: { ...newConfig(kind), ...SAMPLE_CONFIG[kind], panel: "none" } };
+    const widget = { type: kind, cfg: { ...newConfig(kind), ...SAMPLE_CONFIG[kind] } };
+    setLook(widget.cfg, "plain");
     styleWidget(node, widget, 540);
     fill(body, widget, { ...SAMPLE, settings: { ...SAMPLE.settings, hour12 } }, new Date());
     shot.current!.replaceChildren(node);
@@ -93,8 +95,9 @@ export const Gallery = memo(function Gallery(props: {
 // ---------- inspector ----------
 
 const LOOK_FIELDS: Field[] = [
-  { key: "panel", label: "Background", type: "choice", options: [["none", "None"], ["dark", "Dark"], ["light", "Light"]] },
   { key: "font", label: "Font", type: "choice", options: Object.entries(FONTS).map(([k, [, name]]) => [k, name]) },
+];
+const SIZE_FIELDS: Field[] = [
   { key: "scale", label: "Size", type: "range", min: 30, max: 500 },
   { key: "opacity", label: "Opacity", type: "range", min: 10, max: 100 },
 ];
@@ -108,8 +111,30 @@ const PLACES: [string, number | null, number | null][] = [
   ["Bottom", null, 1],
 ];
 
+function Looks(props: { value: string; onPick: (id: string) => void }) {
+  return (
+    <div className="looks" role="group" aria-label="Style">
+      {LOOKS.map((look) => (
+        <button
+          key={look.id}
+          aria-pressed={look.id === props.value}
+          style={{
+            background: SWATCH[look.id],
+            color: look.color,
+            fontFamily: `"${FONTS[look.font][0]}"`,
+          }}
+          onClick={() => props.onPick(look.id)}
+        >
+          {look.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Inspector(props: {
   widget: Widget;
+  onLook: (id: string) => void;
   onChange: (key: string, value: unknown) => void;
   /** 0 and 1 are the edges, 0.5 is the middle, null keeps that direction. */
   onAlign: (x: number | null, y: number | null) => void;
@@ -131,6 +156,8 @@ export function Inspector(props: {
         <h2>{kind.name}</h2>
         <button onClick={props.onBack}>All widgets</button>
       </div>
+      <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
+      {SIZE_FIELDS.map(input)}
       {kind.fields.map(input)}
       {LOOK_FIELDS.map(input)}
       <div className="pair">
@@ -255,7 +282,10 @@ function FieldInput({ field: f, value, onChange }: { field: Field; value: any; o
   }
   return (
     <div className="field">
-      <label htmlFor={id}>{f.label}</label>
+      <label htmlFor={id}>
+        {f.label}
+        {["scale", "opacity"].includes(f.key) && <output>{value}%</output>}
+      </label>
       {control}
     </div>
   );

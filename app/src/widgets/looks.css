@@ -1,0 +1,72 @@
+/* The widget styles. Load after widgets.css. Fonts and colours are in looks.json.
+   Sizes are in em, so every style scales with the widget. */
+
+/* A style brings its own background, so it replaces the shadow of panel-none. */
+.widget:where([class*="style-"]:not(.style-plain)) { padding: 1.1em 1.3em; border-radius: .4em; text-shadow: none; }
+.widget[class*="style-"]:not(.style-plain) svg { filter: none; }
+
+/* Plain with dark text, for light wallpapers. */
+.widget.style-plain.ink-dark { text-shadow: 0 0 .5em rgb(255 255 255 / .5); }
+.widget.style-plain.ink-dark svg { filter: none; }
+
+.widget.style-dark { background: #1b1c1f; }
+.widget.style-light { background: #fff; }
+/* --tint is a deep colour taken from the wallpaper. */
+.widget.style-tint { background: var(--tint, #33244f); }
+
+/* Glass: the wallpaper shows through, blurred. */
+.widget.style-glass { background: rgb(20 24 34 / .52); backdrop-filter: blur(1.1em) saturate(1.3); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+
+/* Hairline: thin type inside a thin frame. */
+.widget.style-hairline { border-radius: 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .75); background: rgb(0 0 0 / .34); font-weight: 300; }
+.widget.style-hairline :is(.clock, .wx-t, .date-n, .count-n) { font-weight: 200; }
+.widget.style-hairline b { font-weight: 400; }
+.widget.style-hairline .track { height: 1px; overflow: visible; }
+.widget.style-hairline .track i { height: 3px; margin-top: -1px; }
+
+/* Magazine: italic serif between two rules. */
+.widget.style-magazine { border-radius: 0; padding: .9em .2em; border-block: 1px solid currentColor; text-shadow: 0 0 .5em rgb(0 0 0 / .45); }
+.widget.style-magazine :is(.clock, .wx-t, .date-n, .count-n, .todo > b, .cal-title) { font-style: italic; font-weight: 400; letter-spacing: -.045em; }
+.widget.style-magazine .track { height: 2px; border-radius: 0; }
+
+/* Poster: one flat colour and tall capitals. --poster can be changed. */
+.widget.style-poster { background: var(--poster, #ff6a45); border-radius: 0; text-transform: uppercase; font-weight: 600; }
+.widget.style-poster :is(.clock, .wx-t, .date-n, .count-n) { font-weight: 700; letter-spacing: -.03em; line-height: .84; }
+.widget.style-poster .soft { opacity: 1; }
+.widget.style-poster .track { height: .8em; border-radius: 0; background: rgb(28 13 8 / .22); }
+.widget.style-poster .track i { background: currentColor; }
+
+/* Flip board: a station sign with a split across the big figures. */
+.widget.style-flip { background: #111214; box-shadow: inset 0 0 0 .18em #2b2d31; }
+.widget.style-flip :is(.clock, .wx-t, .date-n, .count-n) { display: inline-block; padding: .06em .14em; border-radius: .06em; font-weight: 600; letter-spacing: .01em; background: linear-gradient(#2b2d31 calc(50% - .015em), #111214 0 calc(50% + .015em), #232529 0); }
+.widget.style-flip .track { height: .7em; border-radius: 0; background: #2b2d31; }
+.widget.style-flip .track i { background: repeating-linear-gradient(90deg, var(--accent) 0 .5em, transparent 0 .65em); }
+
+/* Terminal: monospace in a square frame, bars drawn as blocks. */
+.widget.style-terminal { background: #14110b; border-radius: 0; box-shadow: inset 0 0 0 1px #8a6530; }
+.widget.style-terminal .clock { font-weight: 400; letter-spacing: -.07em; }
+.widget.style-terminal :is(.clock-date, .bar-top > :first-child, .todo > b)::before { content: "> "; }
+.widget.style-terminal .soft { opacity: .8; }
+.widget.style-terminal .track { height: .8em; border-radius: 0; background: repeating-linear-gradient(90deg, #4a3718 0 .4em, transparent 0 .6em); }
+.widget.style-terminal .track i { border-radius: 0; background: repeating-linear-gradient(90deg, currentColor 0 .4em, transparent 0 .6em); }
+
+/* Pocket LCD: dark ink on a grey-green screen in a dark case. */
+.widget.style-lcd { background: #b7c3a3; border-radius: .5em; box-shadow: inset 0 0 0 .4em #26282b, inset 0 0 0 .5em #8f9b7d; padding: 1.4em 1.6em; }
+.widget.style-lcd .clock { font-weight: 700; letter-spacing: -.07em; }
+.widget.style-lcd .soft { opacity: .85; }
+.widget.style-lcd .track { height: .9em; border-radius: 0; background: none; box-shadow: inset 0 0 0 1.5px currentColor; padding: 3px; }
+.widget.style-lcd .track i { border-radius: 0; background: currentColor; }
+
+/* Notebook: handwriting on ruled paper with a margin line. */
+.widget.style-notebook { background: linear-gradient(90deg, transparent 1.5em, #e79a94 0 calc(1.5em + 1px), transparent 0), repeating-linear-gradient(#fffdf6 0 1.45em, #c9d8ea 0 calc(1.45em + 1px)); border-radius: .15em; padding: 1em 1.4em 1em 2.3em; font-weight: 600; line-height: 1.15; }
+.widget.style-notebook .clock { font-weight: 700; font-size: 5.6em; }
+.widget.style-notebook .soft { opacity: .85; }
+.widget.style-notebook .track { height: .5em; background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
+
+/* Shared by the styles that need sharp small parts. */
+.widget:is(.style-hairline, .style-poster, .style-terminal, .style-lcd) .todo i { border-radius: 0; }
+
+/* Dark ink used as a fill needs light letters on it. */
+.widget.style-lcd :is(.apps i, .cal .today) { color: #b7c3a3; }
+/* A clock face on a coloured background needs no shade of its own. */
+.widget[class*="style-"]:not(.style-plain, .style-magazine) .analog .face { fill: none; }

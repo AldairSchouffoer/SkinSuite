@@ -1,4 +1,5 @@
 import type { LiveData, Widget } from "../api";
+import type { Wall } from "./wall";
 
 type Options = {
   width: number;
@@ -24,6 +25,7 @@ export class Stage {
   resize(width: number, height: number, zoom: number): void;
   setEdit(on: boolean): void;
   set(widgets: Widget[]): void;
+  setWall(wall: Wall | null): void;
   setData(data: LiveData): void;
   select(id: string | null): void;
   align(x: number | null, y: number | null): void;

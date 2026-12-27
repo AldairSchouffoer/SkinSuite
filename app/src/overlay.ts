@@ -1,10 +1,12 @@
 // The widgets on the desktop. One of these windows covers each screen.
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { api, type View, type Widget } from "./api";
+import { api, type Item, type View, type Widget } from "./api";
 import { startLive } from "./live";
 import { Stage } from "./widgets/stage.js";
+import { readWall } from "./widgets/wall";
 import "./widgets/widgets.css";
+import "./widgets/looks.css";
 import "./overlay.css";
 
 const index = Number(new URLSearchParams(location.search).get("screen"));
@@ -26,7 +28,20 @@ const stage = new Stage($("stage"), {
 });
 const live = startLive((data) => stage.setData(data));
 
+// The colours of the wallpaper, for styles that follow it.
+let wallpapers: Item[] = [];
+let behind: string | undefined;
+async function followWall(id: string | undefined) {
+  if (id === behind) return;
+  behind = id;
+  const find = () => wallpapers.find((i) => i.id === id);
+  if (id && !find()) wallpapers = await api.list("wallpaper-engine").catch(() => []);
+  const wall = await readWall(find()?.preview);
+  if (id === behind) stage.setWall(wall);
+}
+
 const show = (view: View) => {
+  void followWall(view.showing[index]);
   stage.set(view.layouts[index]?.widgets ?? []);
   live(view.settings, stage.widgets);
 };

@@ -1,18 +1,20 @@
+@font-face { font-family: Geist; src: url(/fonts/geist.woff2); font-weight: 100 900; }
 /* Everything about the look of the main window that is meant to be swapped lives here. */
 :root {
   color-scheme: dark;
-  --bg: #15171a;
-  --surface: #1d2024;
-  --raised: #282c31;
-  --line: #33383e;
-  --text: #eceef0;
-  --muted: #a3abb3;
-  --accent-ui: #ff9b71;
-  --on-accent: #15171a;
-  --danger: #ff8080;
-  --radius: 8px;
-  --radius-small: 6px;
-  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --bg: #1b1c1f;
+  --surface: #27292d;
+  --raised: #303338;
+  --line: #7b7f88;
+  --divider: #43464d;
+  --text: #f3f3f1;
+  --muted: #b4b6bb;
+  --accent-ui: #f3f3f1;
+  --on-accent: #1b1c1f;
+  --danger: #ff9d9d;
+  --radius: 6px;
+  --radius-small: 4px;
+  --font-ui: Geist, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -138,3 +140,9 @@ button:disabled { opacity: .45; cursor: default; filter: none; border-color: tra
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .credit { color: var(--muted); }
 #root { height: 100%; }
+
+/* The styles a widget can have. */
+.looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.looks button { height: 48px; padding: 0; border-color: var(--line); font-size: 14px; line-height: 1.1; font-weight: 600; }
+.looks button[aria-pressed=true] { outline: 2px solid var(--text); outline-offset: 2px; }
+.field > label output { float: right; font-weight: 400; }

@@ -9,7 +9,9 @@ import { startLive } from "./live";
 import { Skins } from "./Skins";
 import { Chips, Switch } from "./ui";
 import { Gallery, Inspector, newConfig } from "./Widgets";
+import { setLook } from "./widgets/looks";
 import { Stage } from "./widgets/stage.js";
+import { readWall } from "./widgets/wall";
 import { WIDGETS } from "./widgets/widgets.js";
 
 const WALLPAPERS = "wallpaper-engine";
@@ -43,6 +45,12 @@ export default function App() {
 
   const screen = view?.screens[picked] ? picked : 0;
   const now = items[WALLPAPERS]?.find((i) => i.id === view?.showing[screen]);
+
+  useEffect(() => {
+    let current = true;
+    void readWall(now?.preview).then((wall) => current && stage.setWall(wall));
+    return () => void (current = false);
+  }, [now?.preview]);
 
   // ---------- loading ----------
 
@@ -346,6 +354,11 @@ export default function App() {
                 widget.cfg[key] = value;
                 stage.draw();
                 save(`${widget.id} ${key}`);
+              }}
+              onLook={(id) => {
+                setLook(widget.cfg, id);
+                stage.draw();
+                save();
               }}
               onAlign={(x, y) => stage.align(x, y)}
               onBack={() => stage.select(null)}

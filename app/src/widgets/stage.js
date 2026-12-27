@@ -1,3 +1,4 @@
+import { lookOf } from './looks';
 import { FONTS, LOOK, WIDGETS } from './widgets.js';
 
 // Draws a list of widgets over a screen. The desktop and the preview in the main window share this code,
@@ -48,6 +49,14 @@ export class Stage {
 
   setData(data) { this.data = data; this.draw(); }
 
+  // The wallpaper behind the widgets, from wall.ts, or null if it isn't known.
+  setWall(wall) {
+    this.wall = wall;
+    if (wall) this.board.style.setProperty('--tint', wall.tint);
+    else this.board.style.removeProperty('--tint');
+    this.draw();
+  }
+
   select(id) {
     if (this.selected === id) return;
     this.selected = id;
@@ -77,8 +86,19 @@ export class Stage {
       const keep = (at, size, total) => Math.max(0, Math.min(at, total - size));
       node.style.left = `${keep(w.x * this.width, node.offsetWidth, this.width)}px`;
       node.style.top = `${keep(w.y * this.height, node.offsetHeight, this.height)}px`;
+      this.ink(node, w);
     }
     for (const [id, node] of this.nodes) if (!live.has(id)) { node.remove(); this.nodes.delete(id); }
+  }
+
+  // Plain has no background, so white text turns dark on a light part of the wallpaper.
+  ink(node, w) {
+    if (lookOf(w.cfg).id !== 'plain' || w.cfg.color !== LOOK.color) return;
+    const x = (node.offsetLeft + node.offsetWidth / 2) / this.width;
+    const y = (node.offsetTop + node.offsetHeight / 2) / this.height;
+    if (!this.wall?.isLight(x, y)) return;
+    node.classList.add('ink-dark');
+    node.style.color = '#17171c';
   }
 
   grab(e) {
@@ -187,13 +207,14 @@ export class Stage {
 
 export function styleWidget(node, w, screenHeight) {
   const c = w.cfg;
-  node.className = `widget t-${w.type} panel-${['dark', 'light', 'none'].includes(c.panel) ? c.panel : 'none'}`;
+  const look = lookOf(c);
+  node.className = `widget t-${w.type} style-${look.id}${look.id === 'plain' ? ' panel-none' : ''}`;
   node.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(c.accent) ? c.accent : LOOK.accent);
   node.style.color = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : LOOK.color;
   node.style.fontFamily = `"${(FONTS[c.font] || FONTS.outfit)[0]}", "Segoe UI", sans-serif`;
   node.style.opacity = c.opacity / 100;
   // Sizes follow the screen height, so a layout looks the same on any resolution.
-  node.style.fontSize = `${(screenHeight / 60) * (c.scale / 100)}px`;
+  node.style.fontSize = `${(screenHeight / 60) * (c.scale / 100) * (look.scale / 100)}px`;
 }
 
 export function fill(body, w, data, now) {
