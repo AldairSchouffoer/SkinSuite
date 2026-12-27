@@ -212,6 +212,7 @@ fn follow_cursor(app: &AppHandle) {
         for (index, through) in [(before, true), (now, false)] {
             if let Some(win) = index.and_then(|i| window(app, i)) {
                 let _ = win.set_ignore_cursor_events(through);
+                desktop::unlist(&win);
             }
         }
     }
@@ -244,12 +245,29 @@ mod desktop {
     use windows::core::w;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, HWND_BOTTOM, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE,
+        FindWindowW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
+        GWL_EXSTYLE, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_APPWINDOW,
+        WS_EX_TOOLWINDOW,
     };
+
+    /// Keep a window out of Alt+Tab and Task View. Tauri sets the window styles
+    /// again when it changes what a window does with clicks, so repeat this then.
+    pub fn unlist(win: &WebviewWindow) {
+        let target = win.clone();
+        let _ = win.run_on_main_thread(move || {
+            let Ok(hwnd) = target.hwnd().map(|h| HWND(h.0)) else { return };
+            // SAFETY: `hwnd` is our own live window.
+            unsafe {
+                let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                let style = style & !(WS_EX_APPWINDOW.0 as isize) | WS_EX_TOOLWINDOW.0 as isize;
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style);
+            }
+        });
+    }
 
     /// Keep a window under every app and above the wallpaper, also after Win+D.
     pub fn pin(win: &WebviewWindow) {
+        unlist(win);
         let target = win.clone();
         // Window ownership may only be changed from the thread that made it.
         let _ = win.run_on_main_thread(move || {
@@ -272,4 +290,5 @@ mod desktop {
     pub fn pin(win: &tauri::WebviewWindow) {
         let _ = win.set_always_on_bottom(true);
     }
+    pub fn unlist(_: &tauri::WebviewWindow) {}
 }
