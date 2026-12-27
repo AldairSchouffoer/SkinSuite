@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Discover</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#f3f3f1}a:hover{color:#ffffff}
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #8fb8ff;outline-offset:2px}
+input::placeholder{color:#b4b6bb;opacity:1}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100vh; box-sizing: border-box; background: #1b1c1f; color: #f3f3f1; font-family: 'Geist', 'Segoe UI', sans-serif; font-size: 15px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 32px"><a href="home.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 4px; background: #27292d; font-weight: 600; text-decoration: none">Home</a><h1 style="margin: 0 12px 0 4px; font-size: 26px; font-weight: 600; letter-spacing: -.035em">Discover</h1>
+<input id="find" aria-label="Search wallpapers and widgets" placeholder="Search by name or maker" value="{{ query }}" onInput="{{ search }}" style="flex: 1 1 240px; height: 48px; box-sizing: border-box; border: 0; border-radius: 4px; padding: 0 18px; background: #303338; color: #f3f3f1; font-size: 16px">
+<div style="display: flex; gap: 4px; padding: 4px; border-radius: 6px; background: #27292d"><sc-for list="{{ kinds }}" as="k" hint-placeholder-count="3"><button aria-pressed="{{ k.on }}" onClick="{{ k.pick }}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 4px; font-weight: 600; background: {{ k.bg }}; color: {{ k.fg }}">{{ k.name }}</button></sc-for></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 6px 32px 32px; align-items: flex-start">
+<div style="flex: 999 1 560px; min-width: 0">
+<div style="display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0 -12px 14px"><sc-for list="{{ moods }}" as="m" hint-placeholder-count="7"><button aria-pressed="{{ m.on }}" onClick="{{ m.pick }}" style="height: 44px; padding: 0 12px; border: 0; background: transparent; color: #f3f3f1; font-weight: {{ m.weight }}; text-decoration: {{ m.line }}; text-underline-offset: 7px; text-decoration-thickness: 2px">{{ m.name }}</button></sc-for></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); grid-auto-rows: 172px; grid-auto-flow: dense; gap: 14px">
+<sc-for list="{{ items }}" as="i" hint-placeholder-count="10"><button aria-pressed="{{ i.on }}" onClick="{{ i.pick }}" style="position: relative; grid-column: {{ i.col }}; grid-row: {{ i.row }}; border: 0; padding: 0; border-radius: 6px; overflow: hidden; background: #27292d; outline: {{ i.ring }}; outline-offset: 3px; text-align: left"><img src="{{ i.src }}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); box-sizing: border-box; padding: 6px 12px; border-radius: 4px; background: #1b1c1f; color: #f3f3f1; font-weight: 600">{{ i.name }}</span></button></sc-for>
+</div>
+<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div style="padding: 40px 0; font-size: 18px; color: #b4b6bb">Nothing matches. Try another word, or choose All moods.</div></sc-if>
+</div>
+<div style="flex: 1 1 360px; box-sizing: border-box; padding: 20px; border-radius: 6px; background: #27292d; display: flex; flex-direction: column; gap: 18px">
+<div style="position: relative; container-type: inline-size; aspect-ratio: 16 / 10; border-radius: 4px; overflow: hidden"><img src="{{ cur.back }}" alt="{{ cur.alt }}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><sc-if value="{{ cur.isWidget }}" hint-placeholder-val="{{ false }}"><img src="{{ cur.src }}" alt="" style="position: absolute; right: 6%; top: 9%; width: 44%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1.25cqw"></sc-if><sc-if value="{{ cur.isWall }}" hint-placeholder-val="{{ true }}"><span style="position: absolute; left: 6%; top: 9%; color: {{ cur.ink }}; font-size: 9cqw; line-height: .9; font-weight: 600; letter-spacing: -.055em">14:32</span></sc-if></div>
+<div><h2 style="margin: 0; font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -.035em">{{ cur.name }}</h2><div style="margin-top: 6px; color: #c3c5ca">{{ cur.kindLabel }} by {{ cur.by }}</div></div>
+<div style="line-height: 1.5">{{ cur.text }}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button onClick="{{ cur.add }}" style="flex: 1 1 150px; height: 48px; border: 0; border-radius: 4px; background: {{ cur.addBg }}; color: {{ cur.addFg }}; font-weight: 700">{{ cur.addLabel }}</button><button onClick="{{ cur.try }}" style="flex: 1 1 130px; height: 48px; border: 1px solid #7b7f88; border-radius: 4px; background: transparent; color: #f3f3f1; font-weight: 600">{{ cur.tryLabel }}</button></div>
+<div style="border-top: 1px solid #43464d; padding-top: 16px"><div style="font-weight: 600; margin-bottom: 10px">{{ cur.pairTitle }}</div><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ pairs }}" as="p" hint-placeholder-count="3"><button aria-label="{{ p.name }}" onClick="{{ p.pick }}" style="height: 76px; border: 0; padding: 0; border-radius: 4px; overflow: hidden; background: #1b1c1f"><img src="{{ p.src }}" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover"></button></sc-for></div></div>
+</div>
+</div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+this.all = [
+['balloons', 'Balloon morning', 'wall', 'Nature', 'Maker A', 'sample/balloons.jpg', '#173a56', 'A slow, sunny scene. The balloons drift while you work.'],
+['vinyl', 'Record player', 'widget', 'Cozy', 'Maker B', 'sample/vinyl.jpg', '', 'Spins while music plays and stops when you pause it.'],
+['moon', 'Moon tonight', 'widget', 'Space', 'Maker C', 'sample/moon.jpg', '', 'Shows how the moon looks tonight.'],
+['cabin', 'Snowed in', 'wall', 'Cozy', 'Maker D', 'sample/cabin.jpg', '#ffffff', 'Falling snow and a light left on in the cabin.'],
+['wave', 'Paper waves', 'wall', 'Minimal', 'Maker E', 'sample/wave.jpg', '#0c3350', 'Layered waves that roll slowly from side to side.'],
+['analog', 'Station clock', 'widget', 'Minimal', 'Maker A', 'sample/analog.jpg', '', 'A clean clock face you can read from across the room.'],
+['habit', 'Habit grid', 'widget', 'Minimal', 'Maker F', 'sample/habit.jpg', '', 'Fill in a square for every day you keep a habit.'],
+['aurora', 'Northern lights', 'wall', 'Nature', 'Maker C', 'sample/aurora.jpg', '#ffffff', 'Green light moving over a dark forest.'],
+['pixel', 'Pixel clock', 'widget', 'Retro', 'Maker G', 'sample/pixel.jpg', '', 'The time in big chunky pixels.'],
+['plant', 'Desk plant', 'widget', 'Cozy', 'Maker B', 'sample/plant.jpg', '', 'Reminds you to take a break. It droops if you skip one.']
+].map(([id, name, kind, mood, by, src, ink, text]) => ({ id, name, kind, mood, by, src, ink, text }));
+this.state = { kind: 'Everything', mood: 'All moods', query: '', cur: 'balloons', added: ['analog'], trying: null };
+}
+renderVals() {
+const st = this.state, q = st.query.toLowerCase();
+const k = { Everything: null, Wallpapers: 'wall', Widgets: 'widget' }[st.kind];
+const list = this.all.filter((i) => (!k || i.kind === k) && (st.mood === 'All moods' || i.mood === st.mood) && (i.name + ' ' + i.by).toLowerCase().includes(q));
+const c = this.all.find((i) => i.id === st.cur), has = st.added.includes(c.id), w = c.kind === 'widget';
+const go = (id) => () => this.setState({ cur: id, trying: null });
+return {
+query: st.query, search: (e) => this.setState({ query: e.target.value }), none: list.length === 0,
+kinds: ['Everything', 'Wallpapers', 'Widgets'].map((n) => ({ name: n, on: st.kind === n, bg: st.kind === n ? '#f3f3f1' : 'transparent', fg: st.kind === n ? '#1b1c1f' : '#f3f3f1', pick: () => this.setState({ kind: n }) })),
+moods: ['All moods', 'Nature', 'Space', 'Cozy', 'Minimal', 'Retro'].map((n) => ({ name: n, on: st.mood === n, weight: st.mood === n ? 700 : 400, line: st.mood === n ? 'underline' : 'none', pick: () => this.setState({ mood: n }) })),
+items: list.map((i, n) => ({ ...i, on: i.id === st.cur, ring: i.id === st.cur ? '2px solid #f3f3f1' : 'none', col: i.kind === 'wall' ? 'span 2' : 'span 1', row: i.kind === 'wall' && n === 0 ? 'span 2' : 'span 1', pick: go(i.id) })),
+cur: { ...c, isWidget: w, isWall: !w, back: w ? 'sample/lake.jpg' : c.src, alt: w ? c.name + ' on your wallpaper' : c.name, kindLabel: w ? 'Widget' : 'Wallpaper', addLabel: has ? 'In your library' : 'Add to library', addBg: has ? '#43464d' : '#f3f3f1', addFg: has ? '#f3f3f1' : '#1b1c1f', add: () => this.setState({ added: has ? st.added.filter((x) => x !== c.id) : [...st.added, c.id] }), tryLabel: st.trying === c.id ? 'Stop trying' : 'Try on desktop', try: () => this.setState({ trying: st.trying === c.id ? null : c.id }), pairTitle: w ? 'Wallpapers it suits' : 'Widgets that suit it' },
+pairs: this.all.filter((i) => i.kind !== c.kind).sort((a, b) => (b.mood === c.mood) - (a.mood === c.mood)).slice(0, 3).map((i) => ({ ...i, pick: go(i.id) }))
+};
+}
+}
+</script>
+</body>
+</html>
