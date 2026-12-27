@@ -57,7 +57,12 @@ function Picture(props: {
 
   useEffect(() => {
     let current = true;
-    void readWall(image).then((wall) => current && on.stage.setWall(wall));
+    void readWall(image).then((wall) => {
+      if (!current) return;
+      on.stage.setWall(wall);
+      // Also for the Tint button beside the editor.
+      if (on === editor) document.body.style.setProperty("--tint", wall?.tint ?? null);
+    });
     return () => void (current = false);
   }, [on, image]);
 
