@@ -118,7 +118,7 @@ input[type=color] { width: 44px; height: 32px; padding: 2px; background: var(--b
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #library > .walls { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -8px 0 -4px; padding: 4px 8px 4px 4px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; align-content: start; grid-auto-rows: max-content; }
 .walls > p { grid-column: 1 / -1; }
-.wall { min-width: 0; padding: 0; background: none; border: 0; text-align: left; font-size: 13px; }
+.wall { align-self: start; min-width: 0; padding: 0; background: none; border: 0; text-align: left; font-size: 13px; }
 .wall .thumb { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-small); background: var(--raised); }
 .wall > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 .wall[aria-pressed=true] .thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
