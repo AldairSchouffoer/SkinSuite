@@ -70,7 +70,7 @@ jobs:
         run: |
           gh release view preview *> $null
           if ($LASTEXITCODE) {
-            gh release create preview --prerelease --title "Preview" --notes "The newest build of any branch. It is replaced on every push and may be broken."
+            gh release create preview --prerelease --title "Newest version" --notes "Download Widgetengine.exe and open it. You need Windows 10 or 11. This is the newest build of any branch, replaced on every push, so it may have problems."
           }
           foreach ($file in 'Widgetengine.exe', 'build.json', 'failed.json') {
             if (Test-Path "out/$file") {
