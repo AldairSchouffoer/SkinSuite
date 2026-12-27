@@ -99,9 +99,20 @@ const LOOK_FIELDS: Field[] = [
   { key: "opacity", label: "Opacity", type: "range", min: 10, max: 100 },
 ];
 
+const PLACES: [string, number | null, number | null][] = [
+  ["Left", 0, null],
+  ["Center", 0.5, null],
+  ["Right", 1, null],
+  ["Top", null, 0],
+  ["Middle", null, 0.5],
+  ["Bottom", null, 1],
+];
+
 export function Inspector(props: {
   widget: Widget;
   onChange: (key: string, value: unknown) => void;
+  /** 0 and 1 are the edges, 0.5 is the middle, null keeps that direction. */
+  onAlign: (x: number | null, y: number | null) => void;
   onBack: () => void;
   onRemove: () => void;
 }) {
@@ -125,6 +136,16 @@ export function Inspector(props: {
       <div className="pair">
         {input({ key: "color", label: "Text color", type: "color" })}
         {input({ key: "accent", label: "Accent", type: "color" })}
+      </div>
+      <div className="field">
+        <span>Move to</span>
+        <div className="places">
+          {PLACES.map(([label, x, y]) => (
+            <button key={label} onClick={() => props.onAlign(x, y)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <button className="danger" onClick={props.onRemove}>
         Remove widget

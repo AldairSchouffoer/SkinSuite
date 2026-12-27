@@ -2,6 +2,7 @@
 
 mod icon;
 mod overlays;
+mod sets;
 mod store;
 mod system;
 
@@ -20,7 +21,7 @@ use tauri_plugin_opener::OpenerExt;
 use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
 
 use overlays::{Overlays, Screen, Spot};
-use store::{Layout, Settings, Store, Widgets};
+use store::{Layout, SetName, Settings, Store, Widgets};
 
 const WALLPAPERS: &str = "wallpaper-engine";
 
@@ -29,7 +30,7 @@ type Shown = CheckMenuItem<tauri::Wry>;
 pub struct Shared {
     /// One change at a time; the lock also protects the undo history.
     engine: Arc<Mutex<Engine>>,
-    store: Mutex<Store>,
+    store: Arc<Mutex<Store>>,
     overlays: Mutex<Overlays>,
     system: Mutex<system::Monitor>,
 }
@@ -71,6 +72,9 @@ struct View {
     screens: Vec<Screen>,
     showing: BTreeMap<u32, String>,
     layouts: BTreeMap<u32, Layout>,
+    sets: Vec<SetName>,
+    /// Id of the set on the desktop.
+    set: String,
 }
 
 fn view(app: &AppHandle) -> View {
@@ -79,6 +83,8 @@ fn view(app: &AppHandle) -> View {
     let store = shared.store();
     View {
         settings: store.settings().clone(),
+        sets: store.sets(),
+        set: store.set().to_string(),
         showing: screens
             .iter()
             .filter_map(|s| Some((s.index, store.showing(s.index)?.clone())))
@@ -123,6 +129,28 @@ fn save_layout(app: AppHandle, window: WebviewWindow, screen: u32, widgets: Widg
 #[tauri::command]
 fn set_own_layout(app: AppHandle, screen: u32, own: bool) {
     app.state::<Shared>().store().set_own(screen, own);
+    emit_state(&app, None);
+}
+
+#[tauri::command]
+fn add_set(app: AppHandle, name: String, copy: bool) -> Reply<String> {
+    let shared = app.state::<Shared>();
+    let screens: Vec<u32> = shared.overlays().screens.iter().map(|s| s.index).collect();
+    let id = shared.store().add_set(&name, if copy { &screens } else { &[] })?;
+    emit_state(&app, None);
+    Ok(id)
+}
+
+#[tauri::command]
+fn rename_set(app: AppHandle, id: String, name: String) -> Reply<()> {
+    app.state::<Shared>().store().rename_set(&id, &name)?;
+    emit_state(&app, None);
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_set(app: AppHandle, id: String) {
+    app.state::<Shared>().store().delete_set(&id);
     emit_state(&app, None);
 }
 
@@ -267,17 +295,23 @@ async fn apply_wallpaper(app: AppHandle, screen: u32, id: String) -> Reply<Vec<O
 
 #[tauri::command]
 async fn apply(app: AppHandle, label: String, selection: Selection) -> Reply<Vec<Outcome>> {
-    with_engine(&app, move |e| e.apply(&label, &selection)).await
+    let done = with_engine(&app, move |e| e.apply(&label, &selection)).await;
+    emit_state(&app, None); // the widget set may have changed
+    done
 }
 
 #[tauri::command]
 async fn undo(app: AppHandle) -> Reply<Vec<Outcome>> {
-    with_engine(&app, |e| e.undo()).await
+    let done = with_engine(&app, |e| e.undo()).await;
+    emit_state(&app, None);
+    done
 }
 
 #[tauri::command]
 async fn restore_original(app: AppHandle) -> Reply<Vec<Outcome>> {
-    with_engine(&app, |e| e.restore_original()).await
+    let done = with_engine(&app, |e| e.restore_original()).await;
+    emit_state(&app, None);
+    done
 }
 
 #[tauri::command]
@@ -338,12 +372,14 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn main() {
-    let engine = Engine::open_default().expect("could not open the settings folder");
+    let mut engine = Engine::open_default().expect("could not open the settings folder");
     let store = Store::open(engine.dir().join("widgets.json"));
     let photos = store.photos();
+    let store = Arc::new(Mutex::new(store));
+    engine.add_adapter(Box::new(sets::WidgetSets(store.clone())));
     let shared = Shared {
         engine: Arc::new(Mutex::new(engine)),
-        store: Mutex::new(store),
+        store,
         overlays: Mutex::default(),
         system: Mutex::new(system::Monitor::new()),
     };
@@ -379,6 +415,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_view,
             save_layout,
+            add_set,
+            rename_set,
+            delete_set,
             set_own_layout,
             save_settings,
             arrange,

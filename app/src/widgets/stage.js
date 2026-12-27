@@ -145,6 +145,19 @@ export class Stage {
     w.x = Math.min(Math.max(0, this.width - n.offsetWidth), Math.max(0, w.x * this.width + dx)) / this.width;
     w.y = Math.min(Math.max(0, this.height - n.offsetHeight), Math.max(0, w.y * this.height + dy)) / this.height;
     this.draw();
+    this.onChange?.(this.widgets, `nudge ${w.id}`);
+  }
+
+  // Moves the selected widget to a margin (0 or 1) or the middle (0.5). null keeps that direction.
+  align(x, y) {
+    const w = this.widgets.find((o) => o.id === this.selected);
+    if (!w) return;
+    const n = this.nodes.get(w.id);
+    const margin = Math.round(this.height * 0.04);
+    const put = (at, size, total) => Math.max(0, margin + at * (total - size - 2 * margin)) / total;
+    if (x !== null) w.x = put(x, n.offsetWidth, this.width);
+    if (y !== null) w.y = put(y, n.offsetHeight, this.height);
+    this.draw();
     this.onChange?.(this.widgets);
   }
 

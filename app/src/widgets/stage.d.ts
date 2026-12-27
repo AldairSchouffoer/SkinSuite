@@ -4,7 +4,8 @@ type Options = {
   width: number;
   height: number;
   edit?: boolean;
-  onChange?: (widgets: Widget[]) => void;
+  /** Quick changes with the same `group` belong together, like holding an arrow key. */
+  onChange?: (widgets: Widget[], group?: string) => void;
   onSelect?: (id: string | null) => void;
   onCommand?: (name: "launch" | "remove", target: string) => void;
 };
@@ -25,6 +26,7 @@ export class Stage {
   set(widgets: Widget[]): void;
   setData(data: LiveData): void;
   select(id: string | null): void;
+  align(x: number | null, y: number | null): void;
   draw(): void;
   handleKey(event: KeyboardEvent): boolean;
 }

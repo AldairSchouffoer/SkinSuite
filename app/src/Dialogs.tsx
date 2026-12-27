@@ -142,8 +142,7 @@ export function ProfilesDialog(props: {
   return (
     <Dialog title="Profiles" onClose={props.onClose}>
       <p className="note-line">
-        A profile remembers the wallpaper on each screen and your Rainmeter skins. Widgets are not
-        included yet.
+        A profile remembers the wallpaper on each screen, your widget set and your Rainmeter skins.
       </p>
       {props.profiles.map((p) => (
         <div className="row" key={p.name}>
@@ -176,8 +175,120 @@ export function ProfilesDialog(props: {
         <button disabled={props.busy || !name.trim()}>Save</button>
       </form>
       <button disabled={props.busy || !props.canRestore} onClick={props.onRestore}>
-        Restore original wallpaper and skins
+        Restore original wallpaper, widget set and skins
       </button>
+    </Dialog>
+  );
+}
+
+export function SetsDialog(props: {
+  view: View;
+  onAdd: (name: string, copy: boolean) => Promise<void>;
+  onClose: () => void;
+  onError: (text: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [copy, setCopy] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const fail = (e: unknown) => props.onError(String(e));
+  return (
+    <Dialog title="Widget sets" onClose={props.onClose}>
+      <p className="note-line">
+        Each set has its own widgets on every screen. Save one in a profile to switch it together
+        with a wallpaper.
+      </p>
+      {props.view.sets
+        .filter((s) => s.id !== "main")
+        .map((s) => (
+          <div className="row" key={s.id}>
+            <input
+              type="text"
+              aria-label={`Name of ${s.name}`}
+              maxLength={60}
+              defaultValue={s.name}
+              onBlur={(e) => {
+                const input = e.target;
+                if (input.value.trim() === s.name) return;
+                api.renameSet(s.id, input.value).catch((error) => {
+                  input.value = s.name;
+                  fail(error);
+                });
+              }}
+            />
+            <button
+              className="danger"
+              aria-label={deleting === s.id ? `Delete ${s.name} and its widgets` : `Delete ${s.name}`}
+              onBlur={() => setDeleting(null)}
+              onClick={() => {
+                if (deleting !== s.id) return setDeleting(s.id);
+                api.deleteSet(s.id).catch(fail);
+              }}
+            >
+              {deleting === s.id ? "Delete its widgets?" : "Delete"}
+            </button>
+          </div>
+        ))}
+      <form
+        className="field"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          try {
+            await props.onAdd(name, copy);
+            setName("");
+          } catch (error) {
+            fail(error);
+          }
+        }}
+      >
+        <div className="row">
+          <input
+            type="text"
+            aria-label="Name of the new set"
+            placeholder="Name for a new set"
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button disabled={!name.trim()}>Add</button>
+        </div>
+        <Switch label="Start with the widgets I have now" checked={copy} onChange={setCopy} />
+      </form>
+    </Dialog>
+  );
+}
+
+const KEYS = [
+  ["Arrow keys", "Move a little. Hold Shift to move further"],
+  ["Ctrl+Z, Ctrl+Y", "Undo and redo widget changes"],
+  ["Delete", "Remove the widget"],
+  ["Alt while dragging", "Place freely, without snapping"],
+  ["Esc", "Stop editing the widget"],
+];
+
+export function HelpDialog(props: { onClose: () => void }) {
+  return (
+    <Dialog title="Help" onClose={props.onClose}>
+      <ol className="help">
+        <li>Pick a wallpaper on the left. It changes right away.</li>
+        <li>Pick a widget on the right to place it on the wallpaper.</li>
+        <li>Drag a widget to move it, and drag its dot to resize it.</li>
+        <li>Click a widget to change its text, colors and other settings.</li>
+        <li>Use "Arrange on desktop" to place widgets on the desktop itself.</li>
+        <li>Save the wallpaper and widget set as a profile to come back to them later.</li>
+      </ol>
+      <dl className="keys">
+        {KEYS.map(([keys, what]) => (
+          <div key={keys}>
+            <dt>{keys}</dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="note-line">
+        Widgets stay when you close this window. The icon next to the clock opens it again, hides the
+        widgets or quits.
+      </p>
     </Dialog>
   );
 }

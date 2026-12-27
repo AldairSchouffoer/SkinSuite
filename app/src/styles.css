@@ -66,7 +66,8 @@ footer { display: flex; align-items: center; justify-content: space-between; gap
 footer strong, footer span { display: block; }
 footer > div { min-width: 0; }
 footer strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#now-sub { color: var(--muted); }
+#now-sub { color: var(--muted); display: flex; gap: 12px; }
+#now-sub button { padding: 0; }
 
 .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; }
@@ -111,7 +112,7 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 #toast button { background: none; padding: 0; border: 0; font-weight: 700; text-decoration: underline; }
 
 /* Added for Rainmeter skins, profiles and undo. */
-#side > .chips { flex: none; }
+#side > .head { flex: none; }
 .skins { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .skins label { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--radius-small); cursor: pointer; }
 .skins label:hover { background: var(--raised); }
@@ -122,6 +123,17 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .row > .profile { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 button:disabled { opacity: .45; cursor: default; filter: none; border-color: transparent; }
 .note-line { margin: 0; color: var(--muted); }
+
+#center > header { flex-wrap: wrap; }
+.steps { display: flex; gap: 6px; }
+.steps button { padding: 5px 10px; }
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.places button { padding: 7px 4px; }
+.help { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.keys { margin: 0; display: grid; gap: 6px; }
+.keys div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
+.keys dt { font-weight: 600; }
+.keys dd { margin: 0; color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .credit { color: var(--muted); }

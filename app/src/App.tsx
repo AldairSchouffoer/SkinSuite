@@ -2,7 +2,8 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { api, type Item, type Outcome, type State, type View } from "./api";
-import { ProfilesDialog, SettingsDialog } from "./Dialogs";
+import { HelpDialog, ProfilesDialog, SetsDialog, SettingsDialog } from "./Dialogs";
+import { History } from "./history";
 import { Library, typeName } from "./Library";
 import { startLive } from "./live";
 import { Skins } from "./Skins";
@@ -13,11 +14,18 @@ import { WIDGETS } from "./widgets/widgets.js";
 
 const WALLPAPERS = "wallpaper-engine";
 const SKINS = "rainmeter";
+const SETS = "widgets";
+const NOT_PROFILES: Record<string, string> = {
+  Wallpaper: "wallpaper",
+  Skins: "skins",
+  "Widget set": "widget set",
+};
 
 // The preview draws itself outside React, exactly like the desktop does.
 const stageRoot = Object.assign(document.createElement("div"), { id: "stage" });
 const stage = new Stage(stageRoot, { width: 1920, height: 1080, edit: true });
 const live = startLive((data) => stage.setData(data));
+const history = new History();
 
 type Toast = { text: string; undo?: () => void };
 
@@ -28,7 +36,7 @@ export default function App() {
   const [picked, setScreen] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [side, setSide] = useState<"widgets" | "skins">("widgets");
-  const [dialog, setDialog] = useState<"settings" | "profiles" | null>(null);
+  const [dialog, setDialog] = useState<"settings" | "profiles" | "sets" | "help" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -112,6 +120,7 @@ export default function App() {
 
   const tool = (id: string) => tools?.tools.find((t) => t.id === id);
   const wallpaperTool = tool(WALLPAPERS);
+  const useSet = (id: string) => run("set", () => api.apply("Widget set", { [SETS]: [id] }));
   const saveProfile = (name: string) => {
     const current = (tools?.tools ?? [])
       .filter((t) => t.active.length > 0 || (t.multiple && t.running))
@@ -123,15 +132,27 @@ export default function App() {
   // ---------- widgets ----------
 
   const settings = view?.settings;
-  const save = useCallback(() => {
+  const store = useCallback(() => {
     redraw();
     if (settings) live(settings, stage.widgets); // a new widget may need new data
     api.saveLayout(screen, stage.widgets).catch((e) => setToast({ text: String(e) }));
   }, [screen, settings]);
-
-  // Where a removed widget goes back to, also after switching screens.
-  const screenRef = useRef(screen);
-  screenRef.current = screen;
+  const save = useCallback(
+    (group?: string) => {
+      history.record(stage.widgets, group);
+      store();
+    },
+    [store],
+  );
+  const step = useCallback(
+    (direction: "undo" | "redo") => {
+      const widgets = history.step(direction);
+      if (!widgets) return;
+      stage.set(widgets);
+      store();
+    },
+    [store],
+  );
 
   const remove = useCallback(
     (id: string) => {
@@ -140,18 +161,20 @@ export default function App() {
       const gone = stage.widgets[at];
       stage.set(stage.widgets.filter((w) => w.id !== id));
       save();
+      const from = history.key;
       const undo = () => {
         setToast(null);
-        if (screenRef.current !== screen) {
-          setToast({ text: "Go back to that screen to undo" });
+        if (history.key !== from) {
+          setToast({ text: "Go back to that screen and widget set to undo" });
           return;
         }
+        if (stage.widgets.some((w) => w.id === id)) return; // Ctrl+Z was first
         stage.set([...stage.widgets.slice(0, at), gone, ...stage.widgets.slice(at)]);
         save();
       };
       setToast({ text: `${WIDGETS[gone.type].name} removed`, undo });
     },
-    [save, screen],
+    [save],
   );
 
   const place = settings?.place;
@@ -171,7 +194,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    stage.onChange = save;
+    stage.onChange = (_, group) => save(group);
     stage.onSelect = (id) => {
       setSelected(id);
       if (id) setSide("widgets");
@@ -181,7 +204,9 @@ export default function App() {
 
   useEffect(() => {
     if (!view) return;
-    stage.set(view.layouts[screen]?.widgets ?? []);
+    const { own, widgets } = view.layouts[screen] ?? { own: false, widgets: [] };
+    stage.set(widgets);
+    history.open([view.set, screen, own && view.showing[screen]].join(), widgets);
     live(view.settings, stage.widgets);
     redraw();
   }, [view, screen]);
@@ -189,11 +214,17 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
-      if (!stage.handleKey(e) && e.key === "Escape") stage.select(null);
+      const key = e.key.toLowerCase();
+      // Text boxes have their own undo.
+      const typing = (e.target as Element).closest("input:not([type=range],[type=checkbox],[type=color]),textarea");
+      if (e.ctrlKey && !e.altKey && !typing && (key === "z" || key === "y")) {
+        e.preventDefault();
+        step(key === "y" || e.shiftKey ? "redo" : "undo");
+      } else if (!stage.handleKey(e) && key === "escape") stage.select(null);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, []);
+  }, [step]);
 
   const widget = stage.widgets.find((w) => w.id === selected);
   const own = view?.layouts[screen]?.own ?? false;
@@ -238,15 +269,9 @@ export default function App() {
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
             )}
             <div className="gap" />
-            <button
-              disabled={!!busy || !tools?.undo}
-              title="Undo the last wallpaper, skin or profile change"
-              onClick={() => void run("undo", api.undo, "Undone")}
-            >
-              Undo
-            </button>
             <button onClick={() => setDialog("profiles")}>Profiles</button>
             <button onClick={() => setDialog("settings")}>Settings</button>
+            <button onClick={() => setDialog("help")}>Help</button>
             <button className="primary" onClick={() => void api.arrange(screen)}>
               Arrange on desktop
             </button>
@@ -255,24 +280,57 @@ export default function App() {
           <footer>
             <div>
               <strong>{now?.title ?? "No wallpaper picked yet"}</strong>
-              <span id="now-sub">{now ? typeName(now) : "Pick one on the left"}</span>
+              <div id="now-sub">
+                {now ? typeName(now) : "Pick one on the left"}
+                {tools?.undo && (
+                  <button
+                    className="link"
+                    disabled={!!busy}
+                    onClick={() => void run("undo", api.undo, "Undone")}
+                  >
+                    Undo {NOT_PROFILES[tools.undo] ?? "profile"}
+                  </button>
+                )}
+              </div>
             </div>
             <Switch
               label="Separate widgets for this wallpaper"
               checked={own}
-              disabled={!view?.showing[screen]}
+              disabled={!view?.showing[screen] || view.set !== "main"}
               onChange={(on) => void setOwn(on)}
             />
           </footer>
         </section>
 
         <section id="side" aria-label="Widgets and skins">
-          <Chips
-            label="Panel"
-            options={[["widgets", "Widgets"], ["skins", "Rainmeter"]]}
-            value={side}
-            onPick={setSide}
-          />
+          <div className="head">
+            <Chips
+              label="Panel"
+              options={[["widgets", "Widgets"], ["skins", "Rainmeter"]]}
+              value={side}
+              onPick={setSide}
+            />
+            {side === "widgets" && (
+              <div className="steps">
+                <button
+                  aria-label="Undo widget change"
+                  title="Undo widget change (Ctrl+Z)"
+                  disabled={!history.canUndo}
+                  onClick={() => step("undo")}
+                >
+                  ↶
+                </button>
+                <button
+                  aria-label="Redo widget change"
+                  title="Redo widget change (Ctrl+Y)"
+                  disabled={!history.canRedo}
+                  onClick={() => step("redo")}
+                >
+                  ↷
+                </button>
+              </div>
+            )}
+          </div>
           {side === "skins" ? (
             <Skins
               tool={tool(SKINS)}
@@ -287,13 +345,34 @@ export default function App() {
               onChange={(key, value) => {
                 widget.cfg[key] = value;
                 stage.draw();
-                save();
+                save(`${widget.id} ${key}`);
               }}
+              onAlign={(x, y) => stage.align(x, y)}
               onBack={() => stage.select(null)}
               onRemove={() => remove(widget.id)}
             />
           ) : (
-            <Gallery hour12={view?.settings.hour12 ?? false} onAdd={add} />
+            <>
+              <div className="field">
+                <label htmlFor="set">Widget set</label>
+                <div className="row">
+                  <select
+                    id="set"
+                    value={view?.set}
+                    disabled={!!busy}
+                    onChange={(e) => void useSet(e.target.value)}
+                  >
+                    {view?.sets.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button onClick={() => setDialog("sets")}>Edit sets</button>
+                </div>
+              </div>
+              <Gallery hour12={view?.settings.hour12 ?? false} onAdd={add} />
+            </>
           )}
         </section>
       </main>
@@ -301,6 +380,18 @@ export default function App() {
       {dialog === "settings" && view && (
         <SettingsDialog
           view={view}
+          onClose={() => setDialog(null)}
+          onError={(text) => setToast({ text })}
+        />
+      )}
+      {dialog === "help" && <HelpDialog onClose={() => setDialog(null)} />}
+      {dialog === "sets" && view && (
+        <SetsDialog
+          view={view}
+          onAdd={async (name, copy) => {
+            const id = await api.addSet(name, copy);
+            await useSet(id);
+          }}
           onClose={() => setDialog(null)}
           onError={(text) => setToast({ text })}
         />

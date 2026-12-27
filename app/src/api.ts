@@ -50,6 +50,9 @@ export type View = {
   screens: Screen[];
   showing: Record<number, string>;
   layouts: Record<number, { own: boolean; widgets: Widget[] }>;
+  sets: { id: string; name: string }[];
+  /** Id of the set on the desktop. */
+  set: string;
 };
 export type Shortcut = { path: string; name: string };
 /** What widgets draw besides their own settings. */
@@ -76,6 +79,9 @@ export const api = {
   saveLayout: (screen: number, widgets: Widget[]) =>
     invoke<void>("save_layout", { screen, widgets }),
   setOwnLayout: (screen: number, own: boolean) => invoke<void>("set_own_layout", { screen, own }),
+  addSet: (name: string, copy: boolean) => invoke<string>("add_set", { name, copy }),
+  renameSet: (id: string, name: string) => invoke<void>("rename_set", { id, name }),
+  deleteSet: (id: string) => invoke<void>("delete_set", { id }),
   saveSettings: (patch: Partial<Settings>) => invoke<void>("save_settings", { patch }),
   arrange: (screen: number | null) => invoke<void>("arrange", { screen }),
   setSpots: (screen: number, spots: number[][]) => invoke<void>("set_spots", { screen, spots }),

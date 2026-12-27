@@ -15,7 +15,7 @@ const save = (widgets: Widget[]) => void api.saveLayout(index, widgets);
 const stage = new Stage($("stage"), {
   width: innerWidth,
   height: innerHeight,
-  onChange: save,
+  onChange: (widgets) => save(widgets),
   onCommand: (name, arg) => {
     if (name === "launch") void api.launch(arg);
     if (name === "remove") {

@@ -31,6 +31,30 @@ struct Project {
     contentrating: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
+    /// Set on presets: the workshop id of the wallpaper whose settings they change.
+    dependency: Option<String>,
+}
+
+impl Project {
+    fn runs_program(&self) -> bool {
+        self.kind.as_ref().is_some_and(|k| k.eq_ignore_ascii_case("application"))
+            || self.file.as_ref().is_some_and(|f| f.to_lowercase().ends_with(".exe"))
+    }
+
+    /// "Application" wallpapers run arbitrary programs, so leave them out.
+    fn allowed(&self) -> bool {
+        !self.runs_program() && suitable_for_everyone(self.contentrating.as_deref())
+    }
+
+    /// `base` finds the wallpaper a preset changes. Presets usually have no file
+    /// of their own, so what they show depends on it.
+    fn listed(&self, base: impl FnOnce(&str) -> Option<Project>) -> bool {
+        self.allowed()
+            && match &self.dependency {
+                Some(id) => base(id).is_some_and(|b| b.file.is_some() && b.allowed()),
+                None => self.file.is_some(),
+            }
+    }
 }
 
 struct Install {
@@ -193,19 +217,19 @@ impl Adapter for WallpaperEngine {
     }
     fn list(&self) -> Result<Vec<Item>> {
         let mut items = Vec::new();
-        for (prefix, root) in install()?.sources {
+        let install = install()?;
+        for (prefix, root) in &install.sources {
             for entry in fs::read_dir(root).into_iter().flatten().flatten() {
                 let dir = entry.path();
                 let Some(project) = read_project(&dir) else { continue };
-                if !suitable_for_everyone(project.contentrating.as_deref()) {
+                if !project.listed(|id| read_project(&install.folder(id)?)) {
                     continue;
                 }
-                let kind = project.kind.unwrap_or_default().to_lowercase();
-                // "Application" wallpapers run arbitrary programs, so leave them out.
-                let runs_program = project.file.as_ref().is_none_or(|f| f.to_lowercase().ends_with(".exe"));
-                if runs_program || kind == "application" {
-                    continue;
-                }
+                let kind = match project.kind {
+                    Some(kind) => kind.to_lowercase(),
+                    None if project.dependency.is_some() => "preset".into(),
+                    None => String::new(),
+                };
                 let name = entry.file_name().to_string_lossy().to_lowercase();
                 items.push(Item {
                     title: project.title.unwrap_or_else(|| name.clone()),
@@ -299,6 +323,18 @@ mod tests {
         let ids = |a: &str, b: &str| active_ids([(0, a.into()), (1, b.into())].into());
         assert_eq!(ids("x", "x"), ["x"]);
         assert_eq!(ids("x", "y"), ["x#0", "y#1"]);
+    }
+
+    #[test]
+    fn presets_follow_the_wallpaper_they_change() {
+        let project = |v: Value| serde_json::from_value::<Project>(v).unwrap();
+        let preset = project(json!({ "dependency": "1" }));
+        let base = |v: Value| move |_: &str| Some(project(v));
+        assert!(preset.listed(base(json!({ "type": "scene", "file": "scene.json" }))));
+        assert!(!preset.listed(base(json!({ "type": "application", "file": "a.exe" }))));
+        assert!(!preset.listed(base(json!({ "file": "a.mp4", "contentrating": "Mature" }))));
+        assert!(!preset.listed(|_| None), "the wallpaper it changes is not downloaded");
+        assert!(!project(json!({ "type": "scene" })).listed(|_| None));
     }
 
     #[test]

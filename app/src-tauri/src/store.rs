@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,27 @@ struct Saved {
     settings: Settings,
     /// "<screen>:default" or "<screen>:<wallpaper id>" -> widgets
     layouts: BTreeMap<String, Widgets>,
+    /// Extra sets by id. The layouts above are the set called `MAIN`.
+    sets: BTreeMap<String, Set>,
+    /// The set on the desktop. Empty means `MAIN`.
+    set: String,
+}
+
+/// The set that is always there.
+pub const MAIN: &str = "main";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Set {
+    name: String,
+    /// Screen -> widgets
+    layouts: BTreeMap<u32, Widgets>,
+}
+
+#[derive(Serialize)]
+pub struct SetName {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Serialize)]
@@ -117,7 +139,67 @@ impl Store {
             .unwrap_or_else(|| format!("{screen}:default"))
     }
 
+    pub fn sets(&self) -> Vec<SetName> {
+        let main = SetName { id: MAIN.into(), name: "My widgets".into() };
+        let others =
+            self.saved.sets.iter().map(|(id, s)| SetName { id: id.clone(), name: s.name.clone() });
+        std::iter::once(main).chain(others).collect()
+    }
+
+    pub fn set(&self) -> &str {
+        if self.saved.sets.contains_key(&self.saved.set) { &self.saved.set } else { MAIN }
+    }
+
+    pub fn show_set(&mut self, id: &str) -> Result<(), String> {
+        if id != MAIN && !self.saved.sets.contains_key(id) {
+            return Err("that widget set no longer exists".into());
+        }
+        self.saved.set = id.into();
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// `copy` lists the screens whose widgets the new set starts with.
+    pub fn add_set(&mut self, name: &str, copy: &[u32]) -> Result<String, String> {
+        let name = self.free_name(name, None)?;
+        // Never reused, so an old profile can't end up showing a different set.
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let id = format!("set-{}", now.as_nanos());
+        let layouts = copy.iter().map(|s| (*s, self.layout(*s).widgets)).collect();
+        self.saved.sets.insert(id.clone(), Set { name, layouts });
+        self.dirty = true;
+        Ok(id)
+    }
+
+    pub fn rename_set(&mut self, id: &str, name: &str) -> Result<(), String> {
+        let name = self.free_name(name, Some(id))?;
+        self.saved.sets.get_mut(id).ok_or("that widget set no longer exists")?.name = name;
+        self.dirty = true;
+        Ok(())
+    }
+
+    pub fn delete_set(&mut self, id: &str) {
+        self.saved.sets.remove(id);
+        self.dirty = true;
+    }
+
+    fn free_name(&self, name: &str, except: Option<&str>) -> Result<String, String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("give the widget set a name".into());
+        }
+        let taken = self
+            .sets()
+            .iter()
+            .any(|s| Some(s.id.as_str()) != except && s.name.to_lowercase() == name.to_lowercase());
+        if taken { Err(format!("there already is a set called \"{name}\"")) } else { Ok(name.into()) }
+    }
+
     pub fn layout(&self, screen: u32) -> Layout {
+        if let Some(set) = self.saved.sets.get(&self.saved.set) {
+            let widgets = set.layouts.get(&screen).cloned().unwrap_or_default();
+            return Layout { own: false, widgets };
+        }
         let key = self.key(screen);
         Layout {
             own: !key.ends_with(":default"),
@@ -126,11 +208,18 @@ impl Store {
     }
 
     pub fn set_layout(&mut self, screen: u32, widgets: Widgets) {
-        self.saved.layouts.insert(self.key(screen), widgets);
         self.dirty = true;
+        if let Some(set) = self.saved.sets.get_mut(&self.saved.set) {
+            set.layouts.insert(screen, widgets);
+            return;
+        }
+        self.saved.layouts.insert(self.key(screen), widgets);
     }
 
     pub fn set_own(&mut self, screen: u32, own: bool) {
+        if self.set() != MAIN {
+            return;
+        }
         let Some(key) = self.own_key(screen) else { return };
         if own {
             let shared = self.layout(screen).widgets;
@@ -145,6 +234,7 @@ impl Store {
         self.saved
             .layouts
             .values()
+            .chain(self.saved.sets.values().flat_map(|s| s.layouts.values()))
             .flatten()
             .filter(move |w| w["type"] == kind)
             .map(|w| &w["cfg"])
@@ -201,6 +291,25 @@ mod tests {
         s.set_showing(&["a".into()]);
         s.set_own(0, false);
         assert_eq!(s.layout(0).widgets.len(), 1);
+    }
+
+    #[test]
+    fn sets_keep_their_widgets_apart() {
+        let mut s = store();
+        s.set_showing(&["a".into()]);
+        s.set_layout(0, vec![json!({"type": "clock"})]);
+        let work = s.add_set("Work", &[0]).unwrap();
+        assert!(s.add_set(" work ", &[]).is_err(), "names are unique");
+        s.show_set(&work).unwrap();
+        s.set_layout(0, vec![]);
+        s.set_own(0, true);
+        assert!(!s.layout(0).own && s.layout(0).widgets.is_empty());
+        s.show_set(MAIN).unwrap();
+        assert_eq!(s.layout(0).widgets.len(), 1);
+        s.show_set(&work).unwrap();
+        s.delete_set(&work);
+        assert_eq!((s.set(), s.layout(0).widgets.len()), (MAIN, 1));
+        assert!(s.show_set(&work).is_err());
     }
 
     #[test]

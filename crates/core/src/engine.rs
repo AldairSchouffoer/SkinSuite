@@ -56,6 +56,11 @@ impl Engine {
         Ok(Self::new(dir, crate::default_adapters()))
     }
 
+    /// Let profiles and undo cover something the app manages itself.
+    pub fn add_adapter(&mut self, adapter: Box<dyn Adapter>) {
+        self.adapters.push(adapter);
+    }
+
     /// Folder holding everything the app saves.
     pub fn dir(&self) -> &Path {
         &self.dir
