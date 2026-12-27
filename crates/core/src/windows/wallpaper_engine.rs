@@ -27,6 +27,15 @@ struct Project {
     kind: Option<String>,
     file: Option<String>,
     preview: Option<String>,
+    /// Set on presets: the workshop id of the wallpaper whose settings they change.
+    dependency: Option<String>,
+}
+
+impl Project {
+    fn runs_program(&self) -> bool {
+        self.kind.as_ref().is_some_and(|k| k.eq_ignore_ascii_case("application"))
+            || self.file.as_ref().is_some_and(|f| f.to_lowercase().ends_with(".exe"))
+    }
 }
 
 struct Install {
@@ -166,16 +175,29 @@ impl Adapter for WallpaperEngine {
     }
     fn list(&self) -> Result<Vec<Item>> {
         let mut items = Vec::new();
-        for (prefix, root) in install()?.sources {
+        let install = install()?;
+        for (prefix, root) in &install.sources {
             for entry in fs::read_dir(root).into_iter().flatten().flatten() {
                 let dir = entry.path();
                 let Some(project) = read_project(&dir) else { continue };
-                let kind = project.kind.unwrap_or_default().to_lowercase();
                 // "Application" wallpapers run arbitrary programs, so leave them out.
-                let runs_program = project.file.as_ref().is_none_or(|f| f.to_lowercase().ends_with(".exe"));
-                if runs_program || kind == "application" {
+                // Presets usually have no file of their own, so check the wallpaper they change.
+                let base = match &project.dependency {
+                    Some(id) => install.folder(id).and_then(|d| read_project(&d)),
+                    None => None,
+                };
+                let unusable = match &project.dependency {
+                    Some(_) => base.is_none_or(|b| b.runs_program()),
+                    None => project.file.is_none(),
+                };
+                if unusable || project.runs_program() {
                     continue;
                 }
+                let kind = match project.kind {
+                    Some(kind) => kind.to_lowercase(),
+                    None if project.dependency.is_some() => "preset".into(),
+                    None => String::new(),
+                };
                 let name = entry.file_name().to_string_lossy().to_lowercase();
                 items.push(Item {
                     title: project.title.unwrap_or_else(|| name.clone()),
