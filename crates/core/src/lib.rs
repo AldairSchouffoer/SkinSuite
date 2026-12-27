@@ -8,6 +8,7 @@ mod engine;
 mod error;
 mod profile;
 mod text;
+pub mod wallpaper;
 
 #[cfg(windows)]
 mod windows;

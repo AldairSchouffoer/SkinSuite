@@ -13,6 +13,8 @@ pub struct Item {
     pub title: String,
     pub kind: String,
     pub preview: Option<PathBuf>,
+    /// The full video, for wallpapers that are one.
+    pub video: Option<PathBuf>,
     pub tags: Vec<String>,
     /// When it arrived on this PC, in milliseconds since 1970.
     pub added: Option<u64>,

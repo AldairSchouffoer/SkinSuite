@@ -80,3 +80,16 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
     </dialog>
   );
 }
+
+/** Turns the sound of all wallpapers off and on. */
+export function Mute(props: { muted: boolean; onChange: (muted: boolean) => void }) {
+  return (
+    <button className="mute" aria-pressed={props.muted} onClick={() => props.onChange(!props.muted)}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" fill="currentColor" />
+        {props.muted ? <path d="M16 9.500l5 5M21 9.500l-5 5" /> : <path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" />}
+      </svg>
+      {props.muted ? "Muted" : "Mute"}
+    </button>
+  );
+}

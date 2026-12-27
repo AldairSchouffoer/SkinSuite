@@ -1,14 +1,17 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { api, type Item, type Outcome, type State, type View, type Widget } from "./api";
+import { api, type Item, type Outcome, type State, type View, type WallpaperSetting, type Widget } from "./api";
 import { HelpDialog, ProfilesDialog, SetsDialog, SettingsDialog } from "./Dialogs";
+import { Discover } from "./Discover";
 import { History } from "./history";
 import { Home } from "./Home";
+import { Adjust, filterOf } from "./Adjust";
 import { inOrder, Library } from "./Library";
 import { startLive } from "./live";
 import { drawAll, editor, EditorPreview } from "./Preview";
+import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
-import { Check, Chips } from "./ui";
+import { Check, Chips, Mute } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
@@ -33,14 +36,22 @@ const drafts = new Map<number, Draft>();
 
 type Toast = { text: string; undo?: () => void };
 
+type Page = "home" | "editor" | "library" | "discover";
+
 export default function App() {
   const [view, setView] = useState<View | null>(null);
   const [tools, setTools] = useState<State | null>(null);
   const [items, setItems] = useState<Record<string, Item[]>>({});
   const [picked, setScreen] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [page, setPage] = useState<"home" | "editor">("editor");
-  const [side, setSide] = useState<"widgets" | "skins">("widgets");
+  // The pages you came through, so Back goes to the one before.
+  const [trail, setTrail] = useState<Page[]>(["home"]);
+  const page = trail.at(-1)!;
+  /** What to look for when Discover opens. */
+  const [wanted, setWanted] = useState("");
+  const [side, setSide] = useState<"widgets" | "wallpaper" | "skins">("widgets");
+  /** Of the wallpaper in the editor. */
+  const [adjust, setAdjust] = useState<{ id: string; settings: WallpaperSetting[] } | null>(null);
   const [dialog, setDialog] = useState<"settings" | "profiles" | "sets" | "help" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -51,6 +62,27 @@ export default function App() {
   const wallpapers = useMemo(() => items[WALLPAPERS] && inOrder(items[WALLPAPERS]), [items]);
   const shown = draft?.wallpaper ?? view?.showing[screen];
   const now = wallpapers?.find((i) => i.id === shown);
+
+  const adjusted = adjust && adjust.id === shown ? adjust.settings : null;
+
+  const open = useCallback((to: Page) => {
+    setTrail((all) => (all.includes(to) ? all.slice(0, all.indexOf(to) + 1) : [...all, to]));
+  }, []);
+  const back = useCallback(() => setTrail((all) => (all.length > 1 ? all.slice(0, -1) : all)), []);
+
+  useEffect(() => {
+    if (!shown || page !== "editor") return;
+    let current = true;
+    api.wallpaperSettings(shown).then(
+      (settings) => current && setAdjust({ id: shown, settings }),
+      () => current && setAdjust(null),
+    );
+    return () => void (current = false);
+  }, [shown, page]);
+
+  useEffect(() => {
+    if (view) remember(Object.values(view.showing));
+  }, [view?.showing]);
 
   // ---------- loading ----------
 
@@ -304,24 +336,39 @@ export default function App() {
     [view?.screens],
   );
 
-  const discover = useCallback(
-    () => void api.openWorkshop().catch((e) => setToast({ text: String(e) })),
-    [],
-  );
+  const discover = useCallback((search: string) => {
+    setWanted(search);
+    open("discover");
+  }, [open]);
   const edit = (on: number) => {
     setScreen(on);
-    setPage("editor");
+    open("editor");
   };
+  const use = useCallback(
+    (id: string) => {
+      open("editor");
+      pick(id);
+    },
+    [open, pick],
+  );
+  const setMuted = (on: boolean) => api.mute(on).catch((e) => setToast({ text: String(e) }));
+  const problem = wallpaperTool
+    ? wallpaperTool.installed
+      ? wallpaperTool.error
+      : "Wallpaper Engine isn't installed."
+    : null;
   const area = view?.screens[screen];
-  const tabs = tool(SKINS)?.installed ? (
+  const tabs = (
     <Chips
       label="Panel"
-      options={[["widgets", "Widgets"], ["skins", "Rainmeter"]]}
+      options={[
+        ["widgets", "Widgets"],
+        ["wallpaper", "Wallpaper"],
+        ...(tool(SKINS)?.installed ? [["skins", "Rainmeter"] as ["skins", string]] : []),
+      ]}
       value={side}
       onPick={setSide}
     />
-  ) : (
-    <h2>Widgets</h2>
   );
 
   return (
@@ -336,7 +383,8 @@ export default function App() {
                 Undo {NOT_PROFILES[tools.undo] ?? "set"}
               </button>
             )}
-            <button onClick={discover}>Discover</button>
+            <button onClick={() => discover("")}>Discover</button>
+            {settings && <Mute muted={settings.muted} onChange={setMuted} />}
             <button className="plain" onClick={() => setDialog("help")}>Help</button>
             <button className="plain" onClick={() => setDialog("settings")}>Settings</button>
           </header>
@@ -359,11 +407,38 @@ export default function App() {
         </main>
       )}
 
+      {page === "discover" && (
+        <main className="page">
+          <Discover
+            search={wanted}
+            mine={wallpapers ?? []}
+            onUse={use}
+            onBack={back}
+            onAdded={refresh}
+            onError={(text) => setToast({ text })}
+          />
+        </main>
+      )}
+
+      {page === "library" && (
+        <main className="page">
+          <Library
+            items={wallpapers ?? null}
+            problem={problem}
+            showing={shown}
+            busy={busy}
+            onUse={use}
+            onBack={back}
+            onMore={discover}
+          />
+        </main>
+      )}
+
       {page === "editor" && (
         <main id="editor">
           <header>
-            <button onClick={() => setPage("home")}>Home</button>
-            <button onClick={discover}>Discover</button>
+            <button onClick={() => open("home")}>Home</button>
+            <button onClick={() => discover("")}>Discover</button>
             {screens.length > 1 && (
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
             )}
@@ -386,6 +461,7 @@ export default function App() {
             >
               ↷
             </button>
+            {settings && <Mute muted={settings.muted} onChange={setMuted} />}
             <Check
               label="Own widgets for this wallpaper"
               checked={own}
@@ -417,32 +493,19 @@ export default function App() {
             )}
           </header>
 
-          <Library
-            items={wallpapers ?? null}
-            problem={
-              wallpaperTool
-                ? wallpaperTool.installed
-                  ? wallpaperTool.error
-                  : "Wallpaper Engine isn't installed."
-                : null
-            }
-            showing={shown}
-            busy={busy}
-            onUse={pick}
-            onMore={discover}
-          />
-
           {area ? (
             <EditorPreview
               screen={area}
               image={now?.preview ?? null}
+              video={now?.video ?? null}
+              filter={adjusted ? filterOf(adjusted) : undefined}
               hint={stage.widgets.length === 0}
             />
           ) : (
             <div id="fit" />
           )}
 
-          <aside key={widget?.id ?? side} aria-label="Widgets">
+          <aside key={side === "widgets" && widget ? widget.id : side} aria-label="Widgets">
             {side === "skins" ? (
               <>
                 {tabs}
@@ -452,6 +515,26 @@ export default function App() {
                   busy={!!busy}
                   onChange={(ids) => void run("skins", () => api.apply("Skins", { [SKINS]: ids }))}
                 />
+              </>
+            ) : side === "wallpaper" ? (
+              <>
+                {tabs}
+                {adjusted && shown && !draft?.wallpaper ? (
+                  <Adjust
+                    key={`${screen} ${shown}`}
+                    screen={screen}
+                    id={shown}
+                    settings={adjusted}
+                    onChange={(settings) => setAdjust({ id: shown, settings })}
+                    onError={(text) => setToast({ text })}
+                  />
+                ) : (
+                  <p className="note-line">
+                    {draft?.wallpaper
+                      ? "Set this wallpaper first, then you can change its colors and sound."
+                      : "Pick a wallpaper to change its colors and sound."}
+                  </p>
+                )}
               </>
             ) : widget ? (
               <Inspector
@@ -505,6 +588,16 @@ export default function App() {
               </>
             )}
           </aside>
+
+          <Recent
+            items={wallpapers ?? null}
+            problem={problem}
+            showing={shown}
+            busy={busy}
+            onUse={pick}
+            onAll={() => open("library")}
+            onDiscover={discover}
+          />
         </main>
       )}
 

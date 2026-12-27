@@ -7,8 +7,23 @@ export type Item = {
   title: string;
   kind: string;
   preview: string | null;
+  /** The full video, for wallpapers that are one. */
+  video: string | null;
   tags: string[];
   added: number | null;
+};
+/** A wallpaper on the Steam Workshop. */
+export type Found = { id: string; title: string; preview: string; about: string; tags: string[] };
+/** Something that can be changed about a wallpaper. */
+export type WallpaperSetting = {
+  name: string;
+  label: string;
+  kind: "bool" | "slider" | "color" | "combo" | "textinput";
+  value: unknown;
+  default: unknown;
+  min: number | null;
+  max: number | null;
+  choices: [string, unknown][];
 };
 export type Selection = Record<string, string[]>;
 export type Profile = { name: string; items: Selection };
@@ -44,6 +59,7 @@ export type Settings = {
   visible: boolean;
   /** Changes in the editor go to the desktop right away. */
   live: boolean;
+  muted: boolean;
   screenMap: Record<number, number>;
 };
 export type Screen = { index: number; label: string; width: number; height: number };
@@ -92,7 +108,15 @@ export const api = {
   pickPhoto: () => invoke<string | null>("pick_photo"),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
-  openWorkshop: () => invoke<void>("open_workshop"),
+  searchWorkshop: (text: string, page: number) =>
+    invoke<Found[]>("search_workshop", { text, page }),
+  /** Subscribe and wait until it is on this PC. */
+  downloadWallpaper: (id: string) => invoke<void>("download_wallpaper", { id }),
+  mute: (on: boolean) => invoke<void>("mute", { on }),
+  wallpaperSettings: (id: string) => invoke<WallpaperSetting[]>("wallpaper_settings", { id }),
+  changeWallpaper: (screen: number, id: string, values: Record<string, unknown>, keep: boolean) =>
+    invoke<void>("change_wallpaper", { screen, id, values, keep }),
+  openInSteam: (id: string) => invoke<void>("open_in_steam", { id }),
   getStartup: () => invoke<boolean>("get_startup"),
   setStartup: (on: boolean) => invoke<void>("set_startup", { on }),
 };

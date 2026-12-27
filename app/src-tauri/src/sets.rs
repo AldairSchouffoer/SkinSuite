@@ -41,6 +41,7 @@ impl Adapter for WidgetSets {
             preview: None,
             tags: Vec::new(),
             added: None,
+            video: None,
         };
         Ok(self.store().sets().into_iter().map(item).collect())
     }

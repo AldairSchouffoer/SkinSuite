@@ -36,6 +36,9 @@ export function drawAll(data: LiveData) {
 function Picture(props: {
   screen: Screen;
   image: string | null;
+  /** Sharper than the picture, when the wallpaper is a video. */
+  video?: string | null;
+  filter?: string;
   on: ReturnType<typeof newStage>;
   children?: ReactNode;
 }) {
@@ -68,20 +71,42 @@ function Picture(props: {
 
   return (
     <div className="screen" ref={frame} style={{ aspectRatio: `${screen.width} / ${screen.height}` }}>
-      {image && <img alt="" src={convertFileSrc(image)} />}
+      {image && <img alt="" style={{ filter: props.filter }} src={convertFileSrc(image)} />}
+      {props.video && (
+        <video
+          key={props.video}
+          muted
+          loop
+          autoPlay
+          style={{ filter: props.filter }}
+          src={convertFileSrc(props.video)}
+        />
+      )}
       <div ref={host} />
       {props.children}
     </div>
   );
 }
 
-export function EditorPreview(props: { screen: Screen; image: string | null; hint: boolean }) {
+export function EditorPreview(props: {
+  screen: Screen;
+  image: string | null;
+  video: string | null;
+  filter?: string;
+  hint: boolean;
+}) {
   const { width, height } = props.screen;
   return (
     <div id="fit">
       {/* As large as fits in both directions. */}
       <div style={{ width: `min(100cqw, 100cqh * ${width / height})` }}>
-        <Picture screen={props.screen} image={props.image} on={editor}>
+        <Picture
+          screen={props.screen}
+          image={props.image}
+          video={props.video}
+          filter={props.filter}
+          on={editor}
+        >
           {props.hint && <p id="hint">Click a widget on the right to place it here</p>}
         </Picture>
       </div>

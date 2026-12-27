@@ -1,4 +1,4 @@
-// Your wallpapers, beside the editor.
+// The page with all your wallpapers.
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "./api";
@@ -15,6 +15,14 @@ const typeOf = (item: Item) => (item.kind in TYPE_NAMES ? item.kind : "other");
 export const inOrder = (items: Item[]) =>
   [...items].sort((a, b) => (b.added ?? 0) - (a.added ?? 0));
 
+export function matching(items: Item[], search: string) {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return items.filter((i) => {
+    const text = `${i.title} ${i.tags.join(" ")}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
 export const Library = memo(function Library(props: {
   /** In order. Null while they are being looked up. */
   items: Item[] | null;
@@ -22,7 +30,9 @@ export const Library = memo(function Library(props: {
   showing?: string;
   busy: string | null;
   onUse: (id: string) => void;
-  onMore: () => void;
+  onBack: () => void;
+  /** Look for new wallpapers. */
+  onMore: (search: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
@@ -35,13 +45,7 @@ export const Library = memo(function Library(props: {
   }, [props.items]);
 
   const shown = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    return items
-      .filter((i) => type === "all" || typeOf(i) === type)
-      .filter((i) => {
-        const text = `${i.title} ${i.tags.join(" ")}`.toLowerCase();
-        return words.every((w) => text.includes(w));
-      });
+    return matching(items, search).filter((i) => type === "all" || typeOf(i) === type);
   }, [props.items, search, type]);
 
   // Bring the wallpaper that is on now into view, once.
@@ -59,24 +63,26 @@ export const Library = memo(function Library(props: {
     (!props.items
       ? "Looking for wallpapers…"
       : items.length
-        ? "No wallpapers match. Try another word or type."
-        : 'No wallpapers downloaded yet. Use "Get more" to open the Workshop.');
+        ? "None of your wallpapers match."
+        : 'No wallpapers downloaded yet. Click "Find new ones" to get some.');
 
   return (
     <section id="library" aria-label="Wallpapers">
-      <div className="head">
-        <h2>Wallpapers</h2>
-        <button className="link" onClick={props.onMore}>
-          Get more
+      <header>
+        <button onClick={props.onBack}>Back</button>
+        <h1>My wallpapers</h1>
+        <input
+          type="search"
+          autoFocus
+          placeholder={`Search ${items.length} wallpapers`}
+          aria-label="Search wallpapers"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button className="outline more" onClick={() => props.onMore(search.trim())}>
+          {search.trim() ? `Find new “${search.trim()}” ones` : "Find new ones"}
         </button>
-      </div>
-      <input
-        type="search"
-        placeholder={`Search ${items.length} wallpapers`}
-        aria-label="Search wallpapers"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      </header>
       <Chips label="Type" options={types} value={type} onPick={setType} />
       <div className="walls" ref={grid}>
         {shown.length === 0 && <p className="note-line">{empty}</p>}

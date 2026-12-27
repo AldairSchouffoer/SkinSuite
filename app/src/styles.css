@@ -72,7 +72,7 @@ input[type=color] { width: 44px; height: 32px; padding: 2px; background: var(--b
 
 /* A screen with its wallpaper and widgets */
 .screen { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--raised); }
-.screen > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.screen > :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .stage { position: absolute; inset: 0; }
 #hint { position: absolute; inset: 0; margin: auto; width: max-content; max-width: 80%; height: max-content; padding: 10px 16px; border-radius: var(--radius-small); background: var(--bg); pointer-events: none; text-align: center; }
 
@@ -106,17 +106,56 @@ input[type=color] { width: 44px; height: 32px; padding: 2px; background: var(--b
 .set.new i { display: grid; place-items: center; padding: 16px; background: none; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-style: normal; text-align: center; white-space: normal; }
 #switches { flex: 1 1 290px; display: grid; gap: 14px; padding: 22px 24px; border-radius: var(--radius); background: var(--surface); }
 
+/* Discover */
+#discover > header { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+#discover h1 { margin: 0 12px 0 4px; font-size: 27px; letter-spacing: -.03em; }
+#discover form { flex: 1; display: flex; gap: 8px; }
+#discover form input { flex: 1; background: var(--raised); border-color: transparent; }
+#discover .kinds { display: flex; margin-left: 4px; padding: 3px; border-radius: var(--radius); background: var(--surface); }
+#discover .kinds button { background: none; }
+#discover .kinds [aria-pressed=true] { background: var(--text); color: var(--bg); }
+#discover > .chips { margin: 0 0 12px -12px; }
+.results { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+.mosaic { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); grid-auto-rows: 172px; grid-auto-flow: dense; gap: 14px; }
+.mosaic button { position: relative; height: auto; padding: 0; overflow: hidden; border: 0; border-radius: var(--radius); background: var(--surface); }
+.mosaic button[aria-pressed=true] { outline: 2px solid var(--text); outline-offset: 3px; }
+.mosaic .large { grid-column: span 2; grid-row: span 2; }
+.mosaic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mosaic span { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); padding: 5px 11px; overflow: hidden; text-overflow: ellipsis; border-radius: var(--radius-small); background: var(--bg); }
+.after { display: flex; justify-content: center; padding: 24px 0 8px; }
+.found { position: sticky; top: 80px; max-height: calc(100vh - 100px); }
+.found img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-small); }
+.found h2 { font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+.found p { overflow-wrap: anywhere; }
+
 /* Editor */
-#editor { display: grid; grid-template: auto minmax(0, 1fr) / 330px minmax(0, 1fr) 325px; gap: 14px 24px; padding: 14px 24px 24px; }
+#editor { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 325px; gap: 14px 24px; padding: 14px 24px 24px; }
 #editor > header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 #editor > header .check { flex-direction: row-reverse; margin-right: 8px; }
 #editor .step { padding: 0 12px; font-size: 20px; }
-#library { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-#library > * { flex: none; }
-#library .chips { margin-left: -10px; }
-#library .chips button { padding: 0 10px; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#library > .walls { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -8px 0 -4px; padding: 4px 8px 4px 4px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; align-content: start; grid-auto-rows: max-content; }
+#row { grid-column: 1 / -1; min-width: 0; }
+#row .head { margin-bottom: 10px; }
+#row h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#row input { flex: 0 1 280px; background: transparent; }
+#row .head button { flex: none; }
+.strip { display: flex; gap: 12px; overflow-x: auto; margin: 0 -4px; padding: 4px 4px 8px; }
+.strip .wall { flex: none; width: clamp(130px, 21vh, 190px); }
+.strip .wall > span { -webkit-line-clamp: 1; }
+.wall.new { position: relative; }
+.wall.new::after { content: "New"; position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 3px; background: var(--text); color: var(--bg); font-size: 12px; font-weight: 700; }
+#library > header { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+#library h1 { margin: 0 12px 0 4px; font-size: 27px; letter-spacing: -.03em; white-space: nowrap; }
+#library header input { flex: 1; background: var(--raised); border-color: transparent; }
+#library .more { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+#library > .chips { margin: 0 0 12px -12px; }
+#library > .walls { padding: 4px; margin: 0 -4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; }
+.mute { display: flex; align-items: center; gap: 8px; }
+.mute[aria-pressed=true] { background: var(--text); color: var(--bg); }
+details { display: grid; }
+summary { padding: 8px 0; font-weight: 600; cursor: pointer; }
+details > .field, details > .switch { margin-top: 16px; }
+aside > .chips { margin: -10px 0 -4px -12px; }
 .walls > p { grid-column: 1 / -1; }
 .wall { align-self: start; min-width: 0; padding: 0; background: none; border: 0; text-align: left; font-size: 13px; }
 .wall .thumb { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-small); background: var(--raised); }
@@ -124,8 +163,7 @@ input[type=color] { width: 44px; height: 32px; padding: 2px; background: var(--b
 .wall[aria-pressed=true] .thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
 .wall.busy .thumb { opacity: .5; }
 @media (max-width: 1250px) {
-  #editor { grid-template-columns: 240px minmax(0, 1fr) 290px; gap: 14px 16px; padding: 14px 16px 16px; }
-  #library > .walls { grid-template-columns: minmax(0, 1fr); }
+  #editor { grid-template-columns: minmax(0, 1fr) 290px; gap: 14px 16px; padding: 14px 16px 16px; }
   #editor > header button { padding: 0 11px; }
 }
 #fit { min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }

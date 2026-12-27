@@ -8,8 +8,9 @@ use serde_json::Value;
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 
-use super::{launch, process_running, wait_until};
+use super::{launch, launch_line, process_running, wait_until};
 use crate::text::{decode, steam_libraries};
+use crate::wallpaper::{read_settings, Setting, Values, BASIC, COLORS_ON};
 use crate::{Adapter, Error, Item, Result};
 
 const NAME: &str = "Wallpaper Engine";
@@ -55,6 +56,91 @@ impl Project {
                 None => self.file.is_some(),
             }
     }
+}
+
+/// The one user's part of `config.json`.
+fn user_part<'a>(config: &'a Value, user: &str) -> Option<&'a Value> {
+    config.as_object()?.iter().find(|(name, _)| name.eq_ignore_ascii_case(user)).map(|(_, p)| p)
+}
+
+/// What was changed before about a wallpaper, on any monitor. `matches` picks its file.
+fn saved_values(config: &Value, user: &str, matches: impl Fn(&str) -> bool) -> Values {
+    let files = user_part(config, user).and_then(|p| p["wproperties"].as_object());
+    files
+        .into_iter()
+        .flatten()
+        .filter(|(file, _)| matches(file))
+        .filter_map(|(_, monitors)| monitors.as_object())
+        .flat_map(|monitors| monitors.values())
+        .filter_map(Value::as_object)
+        .flatten()
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
+fn user_name() -> String {
+    std::env::var("USERNAME").unwrap_or_default()
+}
+
+pub fn folder() -> Result<PathBuf> {
+    Ok(install()?.dir)
+}
+
+fn running_install() -> Result<Install> {
+    if !process_running(&PROCESSES) {
+        return Err(Error::msg("Wallpaper Engine isn't running: start it, then try again"));
+    }
+    install()
+}
+
+pub fn mute(on: bool) -> Result<()> {
+    launch(&running_install()?.exe(), &["-control", if on { "mute" } else { "unmute" }])
+}
+
+pub fn change(monitor: u32, values: &Values) -> Result<()> {
+    // Wallpaper Engine cuts the settings out of the line itself, so quotes must stay as they are.
+    let json = serde_json::to_string(values)?;
+    let line = format!("-control applyProperties -properties RAW~({json})~END -monitor {monitor}");
+    launch_line(&running_install()?.exe(), &line)
+}
+
+pub fn settings(id: &str) -> Result<Vec<Setting>> {
+    let install = install()?;
+    let dir = install.folder(id).ok_or_else(|| Error::msg("wallpaper not found"))?;
+    let read = |dir: &Path| -> Option<Value> {
+        serde_json::from_str(&decode(&fs::read(dir.join("project.json")).ok()?)).ok()
+    };
+    let project = read(&dir).unwrap_or_default();
+    // A preset has the settings of the wallpaper it changes.
+    let base = project["dependency"].as_str().and_then(|d| read(&install.folder(d)?));
+    let config: Value = fs::read(install.dir.join("config.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&decode(&t)).ok())
+        .unwrap_or_default();
+    let mut saved = project["preset"].as_object().cloned().unwrap_or_default();
+    saved.extend(saved_values(&config, &user_name(), |f| install.id_of(f).as_deref() == Some(id)));
+
+    let colors_on = saved.get(COLORS_ON).and_then(Value::as_bool).unwrap_or(false);
+    let basic = BASIC.into_iter().map(|name| Setting {
+        name: name.into(),
+        label: String::new(),
+        kind: "slider".into(),
+        value: 50.into(),
+        default: 50.into(),
+        min: Some(0.0),
+        max: Some(100.0),
+        choices: Vec::new(),
+    });
+    let mut all: Vec<Setting> = basic.chain(read_settings(base.as_ref().unwrap_or(&project))).collect();
+    for setting in &mut all {
+        if setting.name.starts_with("wec_") && !colors_on {
+            continue;
+        }
+        if let Some(value) = saved.get(&setting.name) {
+            setting.value = value.clone();
+        }
+    }
+    Ok(all)
 }
 
 struct Install {
@@ -154,7 +240,7 @@ impl Install {
 
     fn monitors(&self) -> Result<Monitors> {
         let config: Value = serde_json::from_str(&decode(&fs::read(self.dir.join("config.json"))?))?;
-        parse_monitors(&config, &std::env::var("USERNAME").unwrap_or_default())
+        parse_monitors(&config, &user_name())
     }
 
     fn folder(&self, id: &str) -> Option<PathBuf> {
@@ -234,8 +320,13 @@ impl Adapter for WallpaperEngine {
                 items.push(Item {
                     title: project.title.unwrap_or_else(|| name.clone()),
                     id: format!("{prefix}{name}"),
-                    kind,
+                    video: project
+                        .file
+                        .filter(|_| kind == "video")
+                        .map(|f| dir.join(f))
+                        .filter(|f| f.is_file()),
                     preview: project.preview.map(|p| dir.join(p)).filter(|p| p.is_file()),
+                    kind,
                     tags: project.tags,
                     added: entry
                         .metadata()
@@ -314,6 +405,17 @@ mod tests {
         let monitors = parse_monitors(&c, "sam").unwrap();
         assert_eq!(monitors[&0], "C:/a/x.mp4");
         assert_eq!(monitors[&1], "C:/b/y.mp4");
+    }
+
+    #[test]
+    fn finds_what_was_changed_before() {
+        let c = json!({ "Sam": { "wproperties": {
+            "C:/w/1/x.mp4": { "Monitor0": { "volume": 0, "wec_brs": 60 } },
+            "C:/w/2/y.mp4": { "Monitor0": { "volume": 9 } }
+        } } });
+        let values = saved_values(&c, "sam", |f| f.contains("/1/"));
+        assert_eq!((&values["volume"], values.len()), (&json!(0), 2));
+        assert!(saved_values(&c, "kim", |_| true).is_empty());
     }
 
     #[test]
