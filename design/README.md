@@ -56,22 +56,19 @@ tray at the bottom has the styles, size, Remove, the widgets, Undo and Done.
 
 ### 3. Discover (`screens/3-discover.png`)
 
-Browse wallpapers and widgets that other people made.
+Browse wallpapers that other people made. This screen is for wallpapers only for now.
 
-- Search, a switch for Everything, Wallpapers or Widgets, and mood filters.
-- Selecting something shows it in the right panel. A widget is previewed on top of
-  the current wallpaper.
+- Search and mood filters.
+- The switch at the top has **Wallpapers** on and **Widgets, later** grayed out.
+  Make the second one a disabled button. Don't build anything behind it: sharing
+  widgets is only an idea and may never come.
+- Selecting a wallpaper shows it in the right panel.
 - **Try on desktop** shows it for real without saving. **Add to library** keeps it.
 
-This screen needs things that don't exist yet, so build it last:
-
-- **Wallpapers:** Steam's `IPublishedFileService/QueryFiles` can search the
-  Workshop and needs a Steam Web API key. Don't ship a key inside the app.
-  Whether the app can subscribe to an item itself is not checked. Opening the
-  item in Steam is the safe fallback.
-- **Widgets:** there is no place to share them yet. A reviewed folder in a GitHub
-  repo is a simple start. A shared widget is code from a stranger, so run it in a
-  sandboxed frame without access to the Tauri commands, and review it first.
+This screen needs a source of wallpapers that isn't connected yet, so build it
+last. Steam's `IPublishedFileService/QueryFiles` can search the Workshop and needs a
+Steam Web API key. Don't ship a key inside the app. Whether the app can subscribe
+to an item itself is not checked. Opening the item in Steam is the safe fallback.
 
 ## Look
 
