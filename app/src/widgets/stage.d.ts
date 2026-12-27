@@ -1,0 +1,33 @@
+import type { LiveData, Widget } from "../api";
+
+type Options = {
+  width: number;
+  height: number;
+  edit?: boolean;
+  onChange?: (widgets: Widget[]) => void;
+  onSelect?: (id: string | null) => void;
+  onCommand?: (name: "launch" | "remove", target: string) => void;
+};
+
+export class Stage {
+  constructor(root: HTMLElement, options: Options);
+  onChange?: Options["onChange"];
+  onSelect?: Options["onSelect"];
+  onCommand?: Options["onCommand"];
+  widgets: Widget[];
+  nodes: Map<string, HTMLElement>;
+  selected: string | null;
+  edit: boolean;
+  width: number;
+  height: number;
+  resize(width: number, height: number, zoom: number): void;
+  setEdit(on: boolean): void;
+  set(widgets: Widget[]): void;
+  setData(data: LiveData): void;
+  select(id: string | null): void;
+  draw(): void;
+  handleKey(event: KeyboardEvent): boolean;
+}
+
+export function styleWidget(node: HTMLElement, widget: Pick<Widget, "type" | "cfg">, screenHeight: number): void;
+export function fill(body: HTMLElement, widget: Pick<Widget, "type" | "cfg">, data: LiveData, now: Date): void;

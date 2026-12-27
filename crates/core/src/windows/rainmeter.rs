@@ -153,6 +153,8 @@ fn collect(dir: &Path, config: &str, out: &mut Vec<Item>) {
                 title: file[..file.len() - 4].to_string(),
                 kind: config.to_string(),
                 preview: None,
+                tags: Vec::new(),
+                added: None,
             });
         }
     }

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -28,6 +29,8 @@ struct Project {
     file: Option<String>,
     preview: Option<String>,
     contentrating: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 struct Install {
@@ -66,6 +69,23 @@ fn read_project(dir: &Path) -> Option<Project> {
 /// built-in items have no rating.
 fn suitable_for_everyone(rating: Option<&str>) -> bool {
     rating.is_none_or(|r| r.trim().is_empty() || r.trim().eq_ignore_ascii_case("everyone"))
+}
+
+/// `id#1` means "on monitor 1"; a plain id means every monitor.
+fn split_monitor(id: &str) -> (&str, Option<u32>) {
+    match id.rsplit_once('#').map(|(base, n)| (base, n.parse())) {
+        Some((base, Ok(n))) => (base, Some(n)),
+        _ => (id, None),
+    }
+}
+
+/// The shortest way to write what each monitor shows.
+fn active_ids(monitors: BTreeMap<u32, String>) -> Vec<String> {
+    let first = monitors.values().next().cloned();
+    match first {
+        Some(id) if monitors.values().all(|other| *other == id) => vec![id],
+        _ => monitors.into_iter().map(|(n, id)| format!("{id}#{n}")).collect(),
+    }
 }
 
 /// Compare paths the way Windows does.
@@ -192,6 +212,13 @@ impl Adapter for WallpaperEngine {
                     id: format!("{prefix}{name}"),
                     kind,
                     preview: project.preview.map(|p| dir.join(p)).filter(|p| p.is_file()),
+                    tags: project.tags,
+                    added: entry
+                        .metadata()
+                        .and_then(|m| m.created())
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis() as u64),
                 });
             }
         }
@@ -200,27 +227,46 @@ impl Adapter for WallpaperEngine {
     }
     fn active(&self) -> Result<Vec<String>> {
         let install = install()?;
-        let mut ids: Vec<String> =
-            install.monitors()?.values().filter_map(|f| install.id_of(f)).collect();
-        ids.sort();
-        ids.dedup();
-        Ok(ids)
+        Ok(active_ids(
+            install
+                .monitors()?
+                .into_iter()
+                .filter_map(|(n, file)| Some((n, install.id_of(&file)?)))
+                .collect(),
+        ))
+    }
+    fn item_id<'a>(&self, id: &'a str) -> &'a str {
+        split_monitor(id).0
     }
     fn snapshot(&self) -> Result<Value> {
         Ok(serde_json::to_value(install()?.monitors()?)?)
     }
     fn apply(&self, ids: &[String]) -> Result<()> {
-        let [id] = ids else {
-            return Err(Error::msg("choose one wallpaper"));
-        };
+        if ids.is_empty() {
+            return Err(Error::msg("choose a wallpaper"));
+        }
         let install = install()?;
-        let file = install
-            .folder(id)
-            .ok_or_else(|| Error::msg("wallpaper not found"))?
-            .join("project.json")
-            .to_string_lossy()
-            .into_owned();
-        let wanted = install.monitors()?.into_keys().map(|m| (m, file.clone())).collect();
+        let monitors: Vec<u32> = install.monitors()?.into_keys().collect();
+        let mut wanted = Monitors::new();
+        for id in ids {
+            let (id, monitor) = split_monitor(id);
+            let file = install
+                .folder(id)
+                .ok_or_else(|| Error::msg("wallpaper not found"))?
+                .join("project.json")
+                .to_string_lossy()
+                .into_owned();
+            match monitor {
+                Some(n) if monitors.contains(&n) => {
+                    wanted.insert(n, file);
+                }
+                Some(n) => {
+                    let text = format!("Wallpaper Engine has no monitor {}", n + 1);
+                    return Err(Error::msg(text));
+                }
+                None => wanted.extend(monitors.iter().map(|n| (*n, file.clone()))),
+            }
+        }
         install.show(&wanted)
     }
     fn restore(&self, snapshot: &Value) -> Result<()> {
@@ -244,6 +290,15 @@ mod tests {
         let monitors = parse_monitors(&c, "sam").unwrap();
         assert_eq!(monitors[&0], "C:/a/x.mp4");
         assert_eq!(monitors[&1], "C:/b/y.mp4");
+    }
+
+    #[test]
+    fn ids_can_name_a_monitor() {
+        assert_eq!(split_monitor("default/beach#1"), ("default/beach", Some(1)));
+        assert_eq!(split_monitor("mine/a#b"), ("mine/a#b", None));
+        let ids = |a: &str, b: &str| active_ids([(0, a.into()), (1, b.into())].into());
+        assert_eq!(ids("x", "x"), ["x"]);
+        assert_eq!(ids("x", "y"), ["x#0", "y#1"]);
     }
 
     #[test]

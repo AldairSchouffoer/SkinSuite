@@ -1,0 +1,222 @@
+//! Widget layouts and settings, kept in `~/.config/widgetengine/widgets.json`.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::{fs, io};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The interface owns the shape of a widget; here it is only stored.
+pub type Widgets = Vec<Value>;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// City for the weather widgets.
+    pub place: Option<Value>,
+    pub units: String,
+    pub hour12: bool,
+    pub visible: bool,
+    /// Screen -> Wallpaper Engine monitor, where the two disagree.
+    pub screen_map: BTreeMap<u32, u32>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            place: None,
+            units: "c".into(),
+            hour12: false,
+            visible: true,
+            screen_map: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {
+    settings: Settings,
+    /// "<screen>:default" or "<screen>:<wallpaper id>" -> widgets
+    layouts: BTreeMap<String, Widgets>,
+}
+
+#[derive(Serialize)]
+pub struct Layout {
+    /// Whether this wallpaper has its own widgets instead of the shared ones.
+    pub own: bool,
+    pub widgets: Widgets,
+}
+
+pub struct Store {
+    path: PathBuf,
+    saved: Saved,
+    dirty: bool,
+    /// Wallpaper Engine monitor -> wallpaper id. `None` holds "every monitor".
+    showing: BTreeMap<Option<u32>, String>,
+}
+
+impl Store {
+    pub fn open(path: PathBuf) -> Self {
+        let saved = match fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
+                // Keep a damaged file aside rather than overwriting it.
+                let _ = fs::copy(&path, path.with_extension("json.damaged"));
+                Saved::default()
+            }),
+            Err(_) => Saved::default(),
+        };
+        Self { path, saved, dirty: false, showing: BTreeMap::new() }
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.saved.settings
+    }
+
+    pub fn patch_settings(&mut self, patch: Value) -> Result<(), String> {
+        let mut all = serde_json::to_value(&self.saved.settings).map_err(|e| e.to_string())?;
+        let (Some(all_map), Value::Object(patch)) = (all.as_object_mut(), patch) else {
+            return Err("unexpected settings".into());
+        };
+        all_map.extend(patch);
+        self.saved.settings = serde_json::from_value(all).map_err(|e| e.to_string())?;
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Take in the active ids from the core. Returns whether anything changed.
+    pub fn set_showing(&mut self, active: &[String]) -> bool {
+        let showing = active
+            .iter()
+            .map(|id| match id.rsplit_once('#').map(|(b, n)| (b, n.parse().ok())) {
+                Some((base, Some(n))) => (Some(n), base.to_string()),
+                _ => (None, id.clone()),
+            })
+            .collect();
+        let changed = self.showing != showing;
+        self.showing = showing;
+        changed
+    }
+
+    pub fn monitor(&self, screen: u32) -> u32 {
+        self.saved.settings.screen_map.get(&screen).copied().unwrap_or(screen)
+    }
+
+    pub fn showing(&self, screen: u32) -> Option<&String> {
+        self.showing.get(&Some(self.monitor(screen))).or_else(|| self.showing.get(&None))
+    }
+
+    fn own_key(&self, screen: u32) -> Option<String> {
+        self.showing(screen).map(|id| format!("{screen}:{id}"))
+    }
+
+    fn key(&self, screen: u32) -> String {
+        self.own_key(screen)
+            .filter(|k| self.saved.layouts.contains_key(k))
+            .unwrap_or_else(|| format!("{screen}:default"))
+    }
+
+    pub fn layout(&self, screen: u32) -> Layout {
+        let key = self.key(screen);
+        Layout {
+            own: !key.ends_with(":default"),
+            widgets: self.saved.layouts.get(&key).cloned().unwrap_or_default(),
+        }
+    }
+
+    pub fn set_layout(&mut self, screen: u32, widgets: Widgets) {
+        self.saved.layouts.insert(self.key(screen), widgets);
+        self.dirty = true;
+    }
+
+    pub fn set_own(&mut self, screen: u32, own: bool) {
+        let Some(key) = self.own_key(screen) else { return };
+        if own {
+            let shared = self.layout(screen).widgets;
+            self.saved.layouts.entry(key).or_insert(shared);
+        } else {
+            self.saved.layouts.remove(&key);
+        }
+        self.dirty = true;
+    }
+
+    fn configs<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Value> {
+        self.saved
+            .layouts
+            .values()
+            .flatten()
+            .filter(move |w| w["type"] == kind)
+            .map(|w| &w["cfg"])
+    }
+
+    pub fn photos(&self) -> Vec<String> {
+        self.configs("photo").filter_map(|c| c["path"].as_str().map(String::from)).collect()
+    }
+
+    pub fn has_shortcut(&self, target: &str) -> bool {
+        self.configs("shortcuts")
+            .filter_map(|c| c["items"].as_array())
+            .flatten()
+            .any(|s| s["path"] == target)
+    }
+
+    /// Write changes, if any. Called often, so dragging doesn't write each step.
+    pub fn flush(&mut self) -> io::Result<()> {
+        if !self.dirty {
+            return Ok(());
+        }
+        if let Some(dir) = self.path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let temp = self.path.with_extension("json.tmp");
+        fs::write(&temp, serde_json::to_string_pretty(&self.saved)?)?;
+        fs::rename(&temp, &self.path)?;
+        self.dirty = false;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn store() -> Store {
+        Store::open(std::env::temp_dir().join("widgetengine-test-does-not-exist.json"))
+    }
+
+    #[test]
+    fn wallpapers_can_keep_their_own_widgets() {
+        let mut s = store();
+        s.set_showing(&["a#0".into(), "b#1".into()]);
+        s.set_layout(0, vec![json!({"type": "clock"})]);
+        s.set_own(0, true);
+        s.set_layout(0, vec![]);
+        assert!(s.layout(0).own && s.layout(0).widgets.is_empty());
+        s.set_showing(&["b".into()]);
+        assert!(!s.layout(0).own);
+        assert_eq!(s.layout(0).widgets.len(), 1);
+        s.set_showing(&["a".into()]);
+        s.set_own(0, false);
+        assert_eq!(s.layout(0).widgets.len(), 1);
+    }
+
+    #[test]
+    fn screens_can_be_mapped_to_other_monitors() {
+        let mut s = store();
+        s.set_showing(&["a#0".into(), "b#1".into()]);
+        s.patch_settings(json!({"screenMap": {"0": 1, "1": 0}})).unwrap();
+        assert_eq!(s.showing(0).unwrap(), "b");
+        assert!(s.settings().visible, "a patch keeps other settings");
+    }
+
+    #[test]
+    fn only_saved_shortcuts_can_be_opened() {
+        let mut s = store();
+        s.set_layout(0, vec![json!({"type": "shortcuts", "cfg": {"items": [{"path": "C:\\a.lnk"}]}})]);
+        assert!(s.has_shortcut("C:\\a.lnk"));
+        assert!(!s.has_shortcut("C:\\b.exe"));
+    }
+}

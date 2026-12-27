@@ -1,9 +1,9 @@
-import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   clearScreen: false,
+  build: { rollupOptions: { input: ["index.html", "overlay.html"] } },
   server: { port: 5183, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
 });

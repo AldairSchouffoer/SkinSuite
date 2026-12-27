@@ -1,316 +1,383 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, type Item, type Outcome, type Profile, type Selection, type State } from "./api";
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { api, type Item, type Outcome, type State, type View } from "./api";
+import { ProfilesDialog, SettingsDialog } from "./Dialogs";
+import { Library, typeName } from "./Library";
+import { startLive } from "./live";
+import { Skins } from "./Skins";
+import { Chips, Switch } from "./ui";
+import { Gallery, Inspector, newConfig } from "./Widgets";
+import { Stage } from "./widgets/stage.js";
+import { WIDGETS } from "./widgets/widgets.js";
 
 const WALLPAPERS = "wallpaper-engine";
 const SKINS = "rainmeter";
 
-type Notice = { text: string; bad: boolean };
+// The preview draws itself outside React, exactly like the desktop does.
+const stageRoot = Object.assign(document.createElement("div"), { id: "stage" });
+const stage = new Stage(stageRoot, { width: 1920, height: 1080, edit: true });
+const live = startLive((data) => stage.setData(data));
 
-const sameSet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((x) => b.some((y) => x.toLowerCase() === y.toLowerCase()));
-
-const matches = (item: Item, search: string) =>
-  `${item.title} ${item.kind}`.toLowerCase().includes(search.trim().toLowerCase());
+type Toast = { text: string; undo?: () => void };
 
 export default function App() {
-  const [state, setState] = useState<State | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [tools, setTools] = useState<State | null>(null);
   const [items, setItems] = useState<Record<string, Item[]>>({});
-  const [picked, setPicked] = useState<Selection>({});
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [picked, setScreen] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [side, setSide] = useState<"widgets" | "skins">("widgets");
+  const [dialog, setDialog] = useState<"settings" | "profiles" | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+
+  const screen = view?.screens[picked] ? picked : 0;
+  const now = items[WALLPAPERS]?.find((i) => i.id === view?.showing[screen]);
+
+  // ---------- loading ----------
 
   const refresh = useCallback(async () => {
-    const next = await api.state();
-    setState(next);
-    setPicked(Object.fromEntries(next.tools.map((t) => [t.id, t.active])));
-    return next;
+    const [state, wallpapers, skins] = await Promise.all([
+      api.state(),
+      api.list(WALLPAPERS).catch(() => []),
+      api.list(SKINS).catch(() => []),
+    ]);
+    setTools(state);
+    setItems({ [WALLPAPERS]: wallpapers, [SKINS]: skins });
   }, []);
 
   useEffect(() => {
-    (async () => {
-      const { tools } = await refresh();
-      for (const tool of tools.filter((t) => t.installed)) {
-        try {
-          const list = await api.list(tool.id);
-          setItems((all) => ({ ...all, [tool.id]: list }));
-        } catch (e) {
-          setNotice({ text: `${tool.name}: ${e}`, bad: true });
-        }
-      }
-    })().catch((e) => setNotice({ text: String(e), bad: true }));
+    const fail = (e: unknown) => setToast({ text: String(e) });
+    const unlisten = listen<View>("view", (e) => setView(e.payload), { target: "main" });
+    api.view().then(setView, fail);
+    refresh().catch(fail);
+    // New downloads and outside changes show up when you come back.
+    let last = Date.now();
+    const onFocus = () => {
+      if (Date.now() - last < 5000) return;
+      last = Date.now();
+      refresh().catch(fail);
+    };
+    addEventListener("focus", onFocus);
+    return () => {
+      removeEventListener("focus", onFocus);
+      void unlisten.then((stop) => stop());
+    };
   }, [refresh]);
 
-  const run = async (done: string, work: () => Promise<Outcome[] | void>) => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      const failed = ((await work()) ?? []).filter((o) => o.error);
-      const { tools } = await refresh();
-      const nameOf = (id: string) => tools.find((t) => t.id === id)?.name ?? id;
-      setNotice(
-        failed.length
-          ? { text: failed.map((o) => `${nameOf(o.tool)}: ${o.error}`).join(" "), bad: true }
-          : { text: done, bad: false },
-      );
-      return !failed.length;
-    } catch (e) {
-      setNotice({ text: String(e), bad: true });
-      return false;
-    } finally {
-      setBusy(false);
-    }
+  // A popover, so messages also show above an open dialog.
+  const toastBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const box = toastBox.current!;
+    box.showPopover();
+    const timer = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
+    return () => {
+      clearTimeout(timer);
+      box.hidePopover();
+    };
+  }, [toast]);
+
+  // ---------- wallpapers, skins and profiles ----------
+
+  const run = useCallback(
+    async (what: string, work: () => Promise<Outcome[] | void>, done?: string) => {
+      setBusy(what);
+      try {
+        const failed = ((await work()) ?? []).filter((o) => o.error);
+        const state = await api.state();
+        setTools(state);
+        const nameOf = (id: string) => state.tools.find((t) => t.id === id)?.name ?? id;
+        const text = failed.map((o) => `${nameOf(o.tool)}: ${o.error}`).join(" ") || done;
+        if (text) setToast({ text });
+        return !failed.length;
+      } catch (e) {
+        setToast({ text: String(e) });
+        return false;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [],
+  );
+
+  const useWallpaper = useCallback(
+    (id: string) => {
+      if (!busy) void run(id, () => api.applyWallpaper(screen, id));
+    },
+    [busy, run, screen],
+  );
+
+  const tool = (id: string) => tools?.tools.find((t) => t.id === id);
+  const wallpaperTool = tool(WALLPAPERS);
+  const saveProfile = (name: string) => {
+    const current = (tools?.tools ?? [])
+      .filter((t) => t.active.length > 0 || (t.multiple && t.running))
+      .map((t) => [t.id, t.active]);
+    const profile = { name, items: Object.fromEntries(current) };
+    return run("profile", () => api.saveProfile(profile), `Saved ${name}`);
   };
 
-  const changes = useMemo(() => {
-    const out: Selection = {};
-    for (const tool of state?.tools ?? []) {
-      const ids = picked[tool.id] ?? [];
-      if (!sameSet(ids, tool.active)) out[tool.id] = ids;
-    }
-    return out;
-  }, [state, picked]);
+  // ---------- widgets ----------
 
-  if (!state) {
-    return <p className="p-6 text-dim">{notice?.text ?? "Reading your setup…"}</p>;
-  }
+  const settings = view?.settings;
+  const save = useCallback(() => {
+    redraw();
+    if (settings) live(settings, stage.widgets); // a new widget may need new data
+    api.saveLayout(screen, stage.widgets).catch((e) => setToast({ text: String(e) }));
+  }, [screen, settings]);
 
-  const tool = (id: string) => state.tools.find((t) => t.id === id);
-  const applyProfile = (p: Profile) =>
-    run(`Applied ${p.name}.`, () => api.apply(p.name, p.items));
-  const saveable = Object.fromEntries(
-    Object.entries(picked).filter(([id, ids]) => ids.length > 0 || tool(id)?.multiple),
+  // Where a removed widget goes back to, also after switching screens.
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+
+  const remove = useCallback(
+    (id: string) => {
+      const at = stage.widgets.findIndex((w) => w.id === id);
+      if (at < 0) return;
+      const gone = stage.widgets[at];
+      stage.set(stage.widgets.filter((w) => w.id !== id));
+      save();
+      const undo = () => {
+        setToast(null);
+        if (screenRef.current !== screen) {
+          setToast({ text: "Go back to that screen to undo" });
+          return;
+        }
+        stage.set([...stage.widgets.slice(0, at), gone, ...stage.widgets.slice(at)]);
+        save();
+      };
+      setToast({ text: `${WIDGETS[gone.type].name} removed`, undo });
+    },
+    [save, screen],
+  );
+
+  const place = settings?.place;
+  const add = useCallback(
+    (type: string) => {
+      const widget = { id: crypto.randomUUID(), type, x: 0, y: 0, cfg: newConfig(type) };
+      stage.set([...stage.widgets, widget]);
+      const [x, y] = freeSpot(widget.id);
+      widget.x = x;
+      widget.y = y;
+      stage.draw();
+      save();
+      stage.select(widget.id);
+      if (WIDGETS[type].group === "Weather" && !place) setDialog("settings");
+    },
+    [save, place],
+  );
+
+  useEffect(() => {
+    stage.onChange = save;
+    stage.onSelect = (id) => {
+      setSelected(id);
+      if (id) setSide("widgets");
+    };
+    stage.onCommand = (name, id) => name === "remove" && remove(id);
+  }, [save, remove]);
+
+  useEffect(() => {
+    if (!view) return;
+    stage.set(view.layouts[screen]?.widgets ?? []);
+    live(view.settings, stage.widgets);
+    redraw();
+  }, [view, screen]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      if (!stage.handleKey(e) && e.key === "Escape") stage.select(null);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, []);
+
+  const widget = stage.widgets.find((w) => w.id === selected);
+  const own = view?.layouts[screen]?.own ?? false;
+  const setOwn = async (on: boolean) => {
+    const kept = structuredClone(stage.widgets);
+    await api.setOwnLayout(screen, on);
+    if (on) return setToast({ text: "This wallpaper now keeps its own widgets" });
+    const undo = async () => {
+      setToast(null);
+      await api.setOwnLayout(screen, true);
+      await api.saveLayout(screen, kept);
+      setView(await api.view());
+    };
+    setToast({ text: "Back to the shared widgets", undo });
+  };
+
+  const screens = useMemo(
+    () => (view?.screens ?? []).map((s) => [s.index, s.label] as [number, string]),
+    [view?.screens],
   );
 
   return (
-    <div className="grid h-full grid-rows-[auto_1fr_auto]">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
-        <h1 className="mr-3 text-base font-semibold">Widgetengine</h1>
-        {state.profiles.map((p) => (
-          <Button key={p.name} disabled={busy} onClick={() => applyProfile(p)}>
-            {p.name}
-          </Button>
-        ))}
-        {state.profiles.length === 0 && (
-          <span className="text-dim">Pick a wallpaper and skins, then save them as a profile.</span>
-        )}
-        <div className="ml-auto flex gap-2">
-          <Button
-            disabled={busy || !state.undo}
-            onClick={() => run("Undone.", api.undo)}
-            title={state.undo ? `Undo: ${state.undo}` : undefined}
-          >
-            Undo
-          </Button>
-          <Button
-            disabled={busy || !state.undo}
-            onClick={() => run("Your original setup is back.", api.restoreOriginal)}
-          >
-            Restore original
-          </Button>
-        </div>
-      </header>
+    <>
+      <main>
+        <Library
+          items={items[WALLPAPERS] ?? null}
+          problem={
+            wallpaperTool
+              ? wallpaperTool.installed
+                ? wallpaperTool.error
+                : "Wallpaper Engine isn't installed."
+              : null
+          }
+          showing={view?.showing[screen]}
+          busy={busy}
+          onUse={useWallpaper}
+        />
 
-      <main className="grid min-h-0 grid-cols-[1fr_320px]">
-        <Wallpapers
-          problem={problem(tool(WALLPAPERS))}
-          items={items[WALLPAPERS]}
-          picked={picked[WALLPAPERS]?.[0]}
-          onPick={(id) => setPicked((p) => ({ ...p, [WALLPAPERS]: [id] }))}
-        />
-        <Skins
-          problem={problem(tool(SKINS))}
-          items={items[SKINS]}
-          picked={picked[SKINS] ?? []}
-          onChange={(ids) => setPicked((p) => ({ ...p, [SKINS]: ids }))}
-        />
+        <section id="center" aria-label="Preview">
+          <header>
+            {screens.length > 1 && (
+              <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
+            )}
+            <div className="gap" />
+            <button
+              disabled={!!busy || !tools?.undo}
+              title="Undo the last wallpaper, skin or profile change"
+              onClick={() => void run("undo", api.undo, "Undone")}
+            >
+              Undo
+            </button>
+            <button onClick={() => setDialog("profiles")}>Profiles</button>
+            <button onClick={() => setDialog("settings")}>Settings</button>
+            <button className="primary" onClick={() => void api.arrange(screen)}>
+              Arrange on desktop
+            </button>
+          </header>
+          <Preview view={view} screen={screen} image={now?.preview ?? null} />
+          <footer>
+            <div>
+              <strong>{now?.title ?? "No wallpaper picked yet"}</strong>
+              <span id="now-sub">{now ? typeName(now) : "Pick one on the left"}</span>
+            </div>
+            <Switch
+              label="Separate widgets for this wallpaper"
+              checked={own}
+              disabled={!view?.showing[screen]}
+              onChange={(on) => void setOwn(on)}
+            />
+          </footer>
+        </section>
+
+        <section id="side" aria-label="Widgets and skins">
+          <Chips
+            label="Panel"
+            options={[["widgets", "Widgets"], ["skins", "Rainmeter"]]}
+            value={side}
+            onPick={setSide}
+          />
+          {side === "skins" ? (
+            <Skins
+              tool={tool(SKINS)}
+              items={items[SKINS] ?? null}
+              busy={!!busy}
+              onChange={(ids) => void run("skins", () => api.apply("Skins", { [SKINS]: ids }))}
+            />
+          ) : widget ? (
+            <Inspector
+              key={widget.id}
+              widget={widget}
+              onChange={(key, value) => {
+                widget.cfg[key] = value;
+                stage.draw();
+                save();
+              }}
+              onBack={() => stage.select(null)}
+              onRemove={() => remove(widget.id)}
+            />
+          ) : (
+            <Gallery hour12={view?.settings.hour12 ?? false} onAdd={add} />
+          )}
+        </section>
       </main>
 
-      <footer className="flex items-center gap-3 border-t border-line bg-panel px-5 py-3">
-        <p role="status" className={`min-w-0 flex-1 ${notice?.bad ? "text-bad" : "text-dim"}`}>
-          {busy ? "Working…" : (notice?.text ?? state.warnings[0] ?? "")}
-        </p>
-        <SaveProfile
-          disabled={busy || Object.keys(saveable).length === 0}
-          onSave={(name) =>
-            // Keep unapplied picks: saving must not reset the screen.
-            run(`Saved ${name}.`, async () => {
-              await api.saveProfile({ name, items: saveable });
-            }).then((ok) => {
-              setPicked(picked);
-              return ok;
-            })
-          }
+      {dialog === "settings" && view && (
+        <SettingsDialog
+          view={view}
+          onClose={() => setDialog(null)}
+          onError={(text) => setToast({ text })}
         />
-        <Button
-          primary
-          disabled={busy || Object.keys(changes).length === 0}
-          onClick={() => run("Applied.", () => api.apply("Manual change", changes))}
-        >
-          Apply
-        </Button>
-      </footer>
-    </div>
-  );
-}
-
-function problem(tool?: State["tools"][number]) {
-  if (!tool) return "Not available on this system.";
-  if (!tool.installed) return `${tool.name} isn't installed.`;
-  return tool.error;
-}
-
-function Wallpapers(props: {
-  problem: string | null;
-  items?: Item[];
-  picked?: string;
-  onPick: (id: string) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const shown = (props.items ?? []).filter((i) => matches(i, search));
-  return (
-    <section className="flex min-h-0 flex-col" aria-label="Wallpapers">
-      <PanelHead title="Wallpapers" search={search} onSearch={setSearch} />
-      {props.problem && <p className="px-5 pb-3 text-bad">{props.problem}</p>}
-      <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3 overflow-y-auto px-5 pt-1 pb-5">
-        {shown.map((item) => {
-          const on = item.id === props.picked;
-          return (
-            <button
-              key={item.id}
-              aria-pressed={on}
-              onClick={() => props.onPick(item.id)}
-              className={`cursor-pointer overflow-hidden rounded-md border bg-panel text-left ${
-                on ? "border-accent ring-2 ring-accent" : "border-line hover:border-dim"
-              }`}
-            >
-              {item.preview ? (
-                <img
-                  src={convertFileSrc(item.preview)}
-                  alt=""
-                  loading="lazy"
-                  className="aspect-video w-full object-cover"
-                />
-              ) : (
-                <div className="aspect-video w-full bg-line" />
-              )}
-              <span className="block truncate px-2 py-1.5" title={item.title}>
-                {item.title}
-              </span>
-            </button>
-          );
-        })}
-        {props.items && shown.length === 0 && <p className="text-dim">No wallpapers found.</p>}
+      )}
+      {dialog === "profiles" && (
+        <ProfilesDialog
+          profiles={tools?.profiles ?? []}
+          warnings={tools?.warnings ?? []}
+          canRestore={!!tools?.undo}
+          busy={!!busy}
+          onApply={(p) => void run("profile", () => api.apply(p.name, p.items), `Now using ${p.name}`)}
+          onSave={saveProfile}
+          onRestore={() => void run("restore", api.restoreOriginal, "Your original setup is back")}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      <div id="toast" role="status" popover="manual" ref={toastBox}>
+        <span>{toast?.text}</span>
+        {toast?.undo && <button onClick={toast.undo}>Undo</button>}
       </div>
-    </section>
+    </>
   );
 }
 
-function Skins(props: {
-  problem: string | null;
-  items?: Item[];
-  picked: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const isOn = (id: string) => props.picked.some((p) => p.toLowerCase() === id.toLowerCase());
-  const shown = (props.items ?? []).filter((i) => matches(i, search));
-  const toggle = (item: Item) => {
-    if (isOn(item.id)) {
-      props.onChange(props.picked.filter((p) => p.toLowerCase() !== item.id.toLowerCase()));
-      return;
-    }
-    // Rainmeter shows one version per skin folder, so replace a sibling.
-    const siblings = (props.items ?? []).filter((i) => i.kind === item.kind).map((i) => i.id);
-    props.onChange([...props.picked.filter((p) => !siblings.includes(p)), item.id]);
-  };
-  return (
-    <section className="flex min-h-0 flex-col border-l border-line" aria-label="Rainmeter skins">
-      <PanelHead
-        title={props.picked.length ? `Skins (${props.picked.length})` : "Skins"}
-        search={search}
-        onSearch={setSearch}
-      />
-      {props.problem && <p className="px-5 pb-3 text-bad">{props.problem}</p>}
-      <ul className="min-h-0 flex-1 overflow-y-auto px-3 pb-5">
-        {shown.map((item) => (
-          <li key={item.id}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-panel">
-              <input
-                type="checkbox"
-                className="size-4 accent-accent"
-                checked={isOn(item.id)}
-                onChange={() => toggle(item)}
-              />
-              <span className="min-w-0">
-                <span className="block truncate">{item.title}</span>
-                <span className="block truncate text-xs text-dim" title={item.kind}>
-                  {item.kind}
-                </span>
-              </span>
-            </label>
-          </li>
-        ))}
-        {props.items && shown.length === 0 && <li className="px-2 text-dim">No skins found.</li>}
-      </ul>
-    </section>
-  );
-}
+function Preview(props: { view: View | null; screen: number; image: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const area = props.view?.screens[props.screen];
 
-function PanelHead(props: { title: string; search: string; onSearch: (s: string) => void }) {
+  useEffect(() => {
+    if (!area) return;
+    const fit = () => {
+      const { width, height } = box.current!.getBoundingClientRect();
+      const zoom = Math.min(width / area.width, height / area.height);
+      preview.current!.style.width = `${area.width * zoom}px`;
+      preview.current!.style.height = `${area.height * zoom}px`;
+      stage.resize(area.width, area.height, zoom);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, [area?.width, area?.height]);
+
+  useEffect(() => host.current!.append(stageRoot), []);
+
   return (
-    <div className="flex items-center gap-3 px-5 py-3">
-      <h2 className="font-semibold whitespace-nowrap">{props.title}</h2>
-      <input
-        type="search"
-        aria-label={`Search ${props.title.toLowerCase()}`}
-        placeholder="Search"
-        value={props.search}
-        onChange={(e) => props.onSearch(e.target.value)}
-        className="ml-auto w-full max-w-52 rounded-md border border-line bg-panel px-2.5 py-1 placeholder:text-dim"
-      />
+    <div id="fit" ref={box}>
+      <div id="preview" ref={preview}>
+        {props.image && <img id="wall" alt="" src={convertFileSrc(props.image)} />}
+        <div ref={host} />
+        {props.view && stage.widgets.length === 0 && (
+          <p id="hint">Pick a widget on the right to place it on your wallpaper</p>
+        )}
+      </div>
     </div>
   );
 }
 
-function SaveProfile(props: { disabled: boolean; onSave: (name: string) => Promise<boolean> }) {
-  const [name, setName] = useState("");
-  return (
-    <form
-      className="flex gap-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (await props.onSave(name.trim())) setName("");
-      }}
-    >
-      <input
-        aria-label="Profile name"
-        placeholder="Profile name"
-        value={name}
-        maxLength={60}
-        onChange={(e) => setName(e.target.value)}
-        className="w-40 rounded-md border border-line bg-canvas px-2.5 py-1 placeholder:text-dim"
-      />
-      <Button type="submit" disabled={props.disabled || !name.trim()}>
-        Save profile
-      </Button>
-    </form>
-  );
-}
-
-function Button({
-  primary,
-  ...props
-}: { primary?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={`cursor-pointer rounded-md border px-3 py-1 whitespace-nowrap disabled:cursor-default disabled:opacity-45 ${
-        primary
-          ? "border-accent bg-accent font-semibold text-on-accent"
-          : "border-line bg-panel enabled:hover:border-dim"
-      }`}
-    />
-  );
+/** The first place where a new widget overlaps nothing, as fractions of the screen. */
+function freeSpot(id: string): [number, number] {
+  const node = stage.nodes.get(id)!;
+  const { width: W, height: H } = stage;
+  const [w, h, m] = [node.offsetWidth, node.offsetHeight, Math.round(H * 0.04)];
+  const others = [...stage.nodes].filter(([other]) => other !== id).map(([, n]) => n);
+  const free = ([x, y]: number[]) =>
+    others.every(
+      (o) =>
+        x + w + 12 < o.offsetLeft ||
+        o.offsetLeft + o.offsetWidth + 12 < x ||
+        y + h + 12 < o.offsetTop ||
+        o.offsetTop + o.offsetHeight + 12 < y,
+    );
+  const [right, bottom, middle] = [W - w - m, H - h - m, (W - w) / 2];
+  // Try the corners and centre before stepping down the screen.
+  const spots = [[m, m], [right, m], [m, bottom], [right, bottom], [middle, m], [middle, bottom]];
+  for (let y = m; y < H - h; y += 40) for (const x of [m, middle, right]) spots.push([x, y]);
+  const [x, y] = spots.find(free) ?? [middle, (H - h) / 2];
+  return [Math.max(0, x) / W, Math.max(0, y) / H];
 }

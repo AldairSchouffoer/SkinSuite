@@ -1,39 +1,254 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::{Arc, Mutex};
+mod icon;
+mod overlays;
+mod store;
+mod system;
 
-use tauri::Manager;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
 
-/// One change at a time; the lock also protects the undo history.
-struct Shared(Arc<Mutex<Engine>>);
+use overlays::{Overlays, Screen, Spot};
+use store::{Layout, Settings, Store, Widgets};
 
-/// Run engine work off the UI thread, since tools can take seconds to respond.
+const WALLPAPERS: &str = "wallpaper-engine";
+
+type Shown = CheckMenuItem<tauri::Wry>;
+
+pub struct Shared {
+    /// One change at a time; the lock also protects the undo history.
+    engine: Arc<Mutex<Engine>>,
+    store: Mutex<Store>,
+    overlays: Mutex<Overlays>,
+    system: Mutex<system::Monitor>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Shared {
+    pub fn store(&self) -> MutexGuard<'_, Store> {
+        lock(&self.store)
+    }
+    pub fn overlays(&self) -> MutexGuard<'_, Overlays> {
+        lock(&self.overlays)
+    }
+}
+
+type Reply<T> = Result<T, String>;
+
+/// Run slow work off the UI thread, since tools can take seconds to respond.
+async fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Reply<T> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())
+}
+
 async fn with_engine<T: Send + 'static>(
-    shared: tauri::State<'_, Shared>,
+    app: &AppHandle,
     work: impl FnOnce(&Engine) -> widgetengine_core::Result<T> + Send + 'static,
-) -> Result<T, String> {
-    let engine = shared.0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let engine = engine.lock().unwrap_or_else(|e| e.into_inner());
-        work(&engine).map_err(|e| e.to_string())
+) -> Reply<T> {
+    let engine = app.state::<Shared>().engine.clone();
+    background(move || work(&lock(&engine)).map_err(|e| e.to_string())).await?
+}
+
+// ---------- widgets ----------
+
+/// What the control window and the desktop windows both need to draw widgets.
+#[derive(Serialize)]
+struct View {
+    settings: Settings,
+    screens: Vec<Screen>,
+    showing: BTreeMap<u32, String>,
+    layouts: BTreeMap<u32, Layout>,
+}
+
+fn view(app: &AppHandle) -> View {
+    let shared = app.state::<Shared>();
+    let screens = shared.overlays().screens.clone();
+    let store = shared.store();
+    View {
+        settings: store.settings().clone(),
+        showing: screens
+            .iter()
+            .filter_map(|s| Some((s.index, store.showing(s.index)?.clone())))
+            .collect(),
+        layouts: screens.iter().map(|s| (s.index, store.layout(s.index))).collect(),
+        screens,
+    }
+}
+
+/// Tell every window except the one that made the change.
+pub fn emit_state(app: &AppHandle, except: Option<&str>) {
+    let view = view(app);
+    for label in app.webview_windows().into_keys() {
+        if Some(label.as_str()) != except {
+            let _ = app.emit_to(&label, "view", &view);
+        }
+    }
+}
+
+/// Pick up wallpaper changes, including those made in Wallpaper Engine itself.
+pub fn notice_wallpaper(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let state = lock(&shared.engine).state();
+    let Ok(state) = state else { return };
+    let active = state.tools.into_iter().find(|t| t.id == WALLPAPERS).map(|t| t.active);
+    if shared.store().set_showing(&active.unwrap_or_default()) {
+        emit_state(app, None);
+    }
+}
+
+#[tauri::command]
+fn get_view(app: AppHandle) -> View {
+    view(&app)
+}
+
+#[tauri::command]
+fn save_layout(app: AppHandle, window: WebviewWindow, screen: u32, widgets: Widgets) {
+    app.state::<Shared>().store().set_layout(screen, widgets);
+    emit_state(&app, Some(window.label()));
+}
+
+#[tauri::command]
+fn set_own_layout(app: AppHandle, screen: u32, own: bool) {
+    app.state::<Shared>().store().set_own(screen, own);
+    emit_state(&app, None);
+}
+
+#[tauri::command]
+async fn save_settings(app: AppHandle, patch: Value) -> Reply<()> {
+    let visible = {
+        let shared = app.state::<Shared>();
+        let mut store = shared.store();
+        let before = store.settings().visible;
+        store.patch_settings(patch)?;
+        let after = store.settings().visible;
+        (before != after).then_some(after)
+    };
+    if let Some(visible) = visible {
+        overlays::set_visible(&app, visible);
+        let _ = app.state::<Shown>().set_checked(visible);
+    }
+    emit_state(&app, None);
+    Ok(())
+}
+
+#[tauri::command]
+async fn arrange(app: AppHandle, screen: Option<u32>) {
+    overlays::arrange(&app, screen);
+}
+
+#[tauri::command]
+fn set_spots(app: AppHandle, screen: u32, spots: Vec<Spot>) {
+    app.state::<Shared>().overlays().spots.insert(screen, spots);
+}
+
+#[tauri::command]
+async fn system_stats(app: AppHandle) -> Reply<system::Stats> {
+    background(move || lock(&app.state::<Shared>().system).read()).await
+}
+
+#[tauri::command]
+async fn file_icon(path: String) -> Reply<Option<Vec<u8>>> {
+    background(move || icon::png(&path)).await
+}
+
+#[tauri::command]
+async fn pick_photo(app: AppHandle, window: WebviewWindow) -> Reply<Option<String>> {
+    let handle = app.clone();
+    let picked = background(move || {
+        app.dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Choose a photo")
+            .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "gif", "avif"])
+            .blocking_pick_file()
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    // The interface may only read files chosen here.
+    handle.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[derive(Serialize)]
+struct Shortcut {
+    path: String,
+    name: String,
 }
 
 #[tauri::command]
-async fn get_state(shared: tauri::State<'_, Shared>) -> Result<State, String> {
-    with_engine(shared, |e| e.state()).await
+async fn pick_shortcuts(app: AppHandle, window: WebviewWindow) -> Reply<Vec<Shortcut>> {
+    let picked = background(move || {
+        let mut dialog = app.dialog().file().set_parent(&window).set_title("Choose apps or files");
+        if let Some(data) = std::env::var_os("ProgramData") {
+            let menu = Path::new(&data).join("Microsoft\\Windows\\Start Menu\\Programs");
+            dialog = dialog.set_directory(menu);
+        }
+        dialog.blocking_pick_files()
+    })
+    .await?;
+    let paths = picked.unwrap_or_default().into_iter().filter_map(|p| p.into_path().ok());
+    Ok(paths
+        .map(|p| Shortcut {
+            name: p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+            path: p.to_string_lossy().into_owned(),
+        })
+        .collect())
+}
+
+/// Only opens things the person added to a Shortcuts widget.
+#[tauri::command]
+async fn launch(app: AppHandle, target: String) -> Reply<()> {
+    if !app.state::<Shared>().store().has_shortcut(&target) {
+        return Err("that shortcut is no longer saved".into());
+    }
+    app.opener().open_path(target, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn list_items(
-    app: tauri::AppHandle,
-    shared: tauri::State<'_, Shared>,
-    tool: String,
-) -> Result<Vec<Item>, String> {
-    let items = with_engine(shared, move |e| e.list(&tool)).await?;
+async fn open_workshop(app: AppHandle) -> Reply<()> {
+    let url = "steam://url/SteamWorkshopPage/431960";
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_startup(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_startup(app: AppHandle, on: bool) -> Reply<()> {
+    let auto = app.autolaunch();
+    if on { auto.enable() } else { auto.disable() }.map_err(|e| e.to_string())
+}
+
+// ---------- tools, profiles and undo ----------
+
+#[tauri::command]
+async fn get_state(app: AppHandle) -> Reply<State> {
+    let state = with_engine(&app, |e| e.state()).await?;
+    let active = state.tools.iter().find(|t| t.id == WALLPAPERS).map(|t| t.active.clone());
+    if app.state::<Shared>().store().set_showing(&active.unwrap_or_default()) {
+        emit_state(&app, None);
+    }
+    Ok(state)
+}
+
+#[tauri::command]
+async fn list_items(app: AppHandle, tool: String) -> Reply<Vec<Item>> {
+    let items = with_engine(&app, move |e| e.list(&tool)).await?;
     // The interface may only read the preview images themselves.
     let scope = app.asset_protocol_scope();
     for preview in items.iter().filter_map(|i| i.preview.as_ref()) {
@@ -42,42 +257,153 @@ async fn list_items(
     Ok(items)
 }
 
+/// Show a wallpaper on one screen.
 #[tauri::command]
-async fn apply(
-    shared: tauri::State<'_, Shared>,
-    label: String,
-    selection: Selection,
-) -> Result<Vec<Outcome>, String> {
-    with_engine(shared, move |e| e.apply(&label, &selection)).await
+async fn apply_wallpaper(app: AppHandle, screen: u32, id: String) -> Reply<Vec<Outcome>> {
+    let monitor = app.state::<Shared>().store().monitor(screen);
+    let selection = Selection::from([(WALLPAPERS.to_string(), vec![format!("{id}#{monitor}")])]);
+    with_engine(&app, move |e| e.apply("Wallpaper", &selection)).await
 }
 
 #[tauri::command]
-async fn undo(shared: tauri::State<'_, Shared>) -> Result<Vec<Outcome>, String> {
-    with_engine(shared, |e| e.undo()).await
+async fn apply(app: AppHandle, label: String, selection: Selection) -> Reply<Vec<Outcome>> {
+    with_engine(&app, move |e| e.apply(&label, &selection)).await
 }
 
 #[tauri::command]
-async fn restore_original(shared: tauri::State<'_, Shared>) -> Result<Vec<Outcome>, String> {
-    with_engine(shared, |e| e.restore_original()).await
+async fn undo(app: AppHandle) -> Reply<Vec<Outcome>> {
+    with_engine(&app, |e| e.undo()).await
 }
 
 #[tauri::command]
-async fn save_profile(shared: tauri::State<'_, Shared>, profile: Profile) -> Result<(), String> {
-    with_engine(shared, move |e| e.save_profile(&profile)).await
+async fn restore_original(app: AppHandle) -> Reply<Vec<Outcome>> {
+    with_engine(&app, |e| e.restore_original()).await
+}
+
+#[tauri::command]
+async fn save_profile(app: AppHandle, profile: Profile) -> Reply<()> {
+    with_engine(&app, move |e| e.save_profile(&profile)).await
+}
+
+// ---------- start ----------
+
+pub fn show_main(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    let visible = app.state::<Shared>().store().settings().visible;
+    let open = MenuItem::with_id(app, "open", "Open Widgetengine", true, None::<&str>)?;
+    let shown =
+        CheckMenuItem::with_id(app, "visible", "Show widgets", true, visible, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let line = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &shown, &line, &quit])?;
+    app.manage::<Shown>(shown);
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Widgetengine")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main(app),
+            "visible" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let visible = !app.state::<Shared>().store().settings().visible;
+                    let _ = save_settings(app, serde_json::json!({ "visible": visible })).await;
+                });
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
 }
 
 fn main() {
     let engine = Engine::open_default().expect("could not open the settings folder");
+    let store = Store::open(engine.dir().join("widgets.json"));
+    let photos = store.photos();
+    let shared = Shared {
+        engine: Arc::new(Mutex::new(engine)),
+        store: Mutex::new(store),
+        overlays: Mutex::default(),
+        system: Mutex::new(system::Monitor::new()),
+    };
     tauri::Builder::default()
-        .manage(Shared(Arc::new(Mutex::new(engine))))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
+        .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(shared)
+        .setup(move |app| {
+            for photo in &photos {
+                let _ = app.asset_protocol_scope().allow_file(photo);
+            }
+            build_tray(app)?;
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .title("Widgetengine")
+                .inner_size(1360.0, 840.0)
+                .min_inner_size(1040.0, 640.0)
+                .visible(!std::env::args().any(|a| a == "--hidden"))
+                .build()?;
+            overlays::run(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the main window keeps the widgets running; Quit is in the tray.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            get_view,
+            save_layout,
+            set_own_layout,
+            save_settings,
+            arrange,
+            set_spots,
+            system_stats,
+            file_icon,
+            pick_photo,
+            pick_shortcuts,
+            launch,
+            open_workshop,
+            get_startup,
+            set_startup,
             get_state,
             list_items,
+            apply_wallpaper,
             apply,
             undo,
             restore_original,
             save_profile
         ])
-        .run(tauri::generate_context!())
-        .expect("could not start Widgetengine");
+        .build(tauri::generate_context!())
+        .expect("could not start Widgetengine")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                let _ = app.state::<Shared>().store().flush();
+            }
+        });
 }

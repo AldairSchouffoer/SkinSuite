@@ -1,0 +1,275 @@
+//! One transparent window per screen that draws the widgets on the desktop.
+
+use std::collections::HashMap;
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+use crate::{emit_state, notice_wallpaper, Shared};
+
+const PREFIX: &str = "overlay-";
+
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Screen {
+    pub index: u32,
+    pub label: String,
+    /// Size in CSS pixels, as the interface sees it.
+    pub width: f64,
+    pub height: f64,
+    #[serde(skip)]
+    position: PhysicalPosition<i32>,
+    #[serde(skip)]
+    size: PhysicalSize<u32>,
+    #[serde(skip)]
+    scale: f64,
+}
+
+/// `[left, top, right, bottom]` in CSS pixels.
+pub type Spot = [f64; 4];
+
+#[derive(Default)]
+pub struct Overlays {
+    pub screens: Vec<Screen>,
+    /// Places that take clicks; everywhere else they reach the desktop.
+    pub spots: HashMap<u32, Vec<Spot>>,
+    clickable: Option<u32>,
+    pub arranging: Option<u32>,
+}
+
+/// Screens with the main one first, then from left to right.
+fn read_screens(app: &AppHandle) -> Vec<Screen> {
+    let primary = app.primary_monitor().ok().flatten().map(|m| *m.position());
+    let mut monitors = app.available_monitors().unwrap_or_default();
+    monitors.sort_by_key(|m| (Some(*m.position()) != primary, m.position().x, m.position().y));
+    monitors
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let area = m.work_area();
+            // One pixel short, so nothing mistakes it for a full-screen game.
+            let size = PhysicalSize::new(area.size.width, area.size.height.saturating_sub(1));
+            Screen {
+                index: i as u32,
+                label: if i == 0 { "Main screen".into() } else { format!("Screen {}", i + 1) },
+                width: size.width as f64 / m.scale_factor(),
+                height: size.height as f64 / m.scale_factor(),
+                position: area.position,
+                size,
+                scale: m.scale_factor(),
+            }
+        })
+        .collect()
+}
+
+fn window(app: &AppHandle, index: u32) -> Option<WebviewWindow> {
+    app.get_webview_window(&format!("{PREFIX}{index}"))
+}
+
+fn place(win: &WebviewWindow, screen: &Screen) {
+    // Moving to a screen with another scale resizes the window, so size it last.
+    let _ = win.set_position(screen.position);
+    let _ = win.set_size(screen.size);
+}
+
+fn open(app: &AppHandle, screen: &Screen, visible: bool) -> tauri::Result<()> {
+    let url = format!("overlay.html?screen={}", screen.index);
+    let win = WebviewWindowBuilder::new(
+        app,
+        format!("{PREFIX}{}", screen.index),
+        WebviewUrl::App(url.into()),
+    )
+    .title("Widgetengine widgets")
+    .transparent(true)
+    .decorations(false)
+    .shadow(false)
+    .resizable(false)
+    .skip_taskbar(true)
+    .focused(false)
+    .focusable(false)
+    .visible(false)
+    .build()?;
+    place(&win, screen);
+    win.set_ignore_cursor_events(true)?;
+    if visible {
+        win.show()?;
+    }
+    desktop::pin(&win);
+    Ok(())
+}
+
+/// Match the windows to the connected screens. Also restores windows that
+/// disappeared, which happens when Explorer restarts.
+pub fn sync(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let screens = read_screens(app);
+    if screens.is_empty() {
+        return; // Nothing is connected, for example while the PC wakes up.
+    }
+    let changed = {
+        let mut overlays = shared.overlays();
+        let changed = overlays.screens != screens;
+        overlays.screens = screens.clone();
+        changed
+    };
+    let visible = shared.store().settings().visible;
+    for label in app.webview_windows().into_keys() {
+        let index = label.strip_prefix(PREFIX).and_then(|n| n.parse::<usize>().ok());
+        if index.is_some_and(|i| i >= screens.len()) {
+            if let Some(win) = app.get_webview_window(&label) {
+                let _ = win.destroy();
+            }
+        }
+    }
+    for screen in &screens {
+        match window(app, screen.index) {
+            Some(win) if changed => place(&win, screen),
+            Some(_) => {}
+            None => {
+                if let Err(e) = open(app, screen, visible) {
+                    eprintln!("could not open widgets on {}: {e}", screen.label);
+                }
+            }
+        }
+    }
+    if changed {
+        emit_state(app, None);
+    }
+}
+
+pub fn set_visible(app: &AppHandle, visible: bool) {
+    for (label, win) in app.webview_windows() {
+        if label.starts_with(PREFIX) {
+            let _ = if visible { win.show() } else { win.hide() };
+            if visible {
+                desktop::pin(&win);
+            }
+        }
+    }
+}
+
+/// Bring one screen's widgets to the front for editing, or finish with `None`.
+pub fn arrange(app: &AppHandle, index: Option<u32>) {
+    let shared = app.state::<Shared>();
+    let previous = std::mem::replace(&mut shared.overlays().arranging, index);
+    if let Some(win) = previous.and_then(|i| window(app, i)) {
+        let _ = win.emit_to(win.label(), "mode", "live");
+        let _ = win.set_always_on_top(false);
+        let _ = win.set_focusable(false);
+        let _ = win.set_ignore_cursor_events(true);
+        if !shared.store().settings().visible {
+            let _ = win.hide();
+        }
+        desktop::pin(&win);
+    }
+    match index.and_then(|i| window(app, i)) {
+        Some(win) => {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.hide();
+            }
+            let _ = win.set_ignore_cursor_events(false);
+            let _ = win.set_focusable(true);
+            let _ = win.set_always_on_top(true);
+            let _ = win.show();
+            let _ = win.set_focus();
+            let _ = win.emit_to(win.label(), "mode", "arrange");
+        }
+        None => {
+            shared.overlays().arranging = None;
+            crate::show_main(app);
+        }
+    }
+}
+
+/// Let clicks through except on tasks and shortcuts.
+fn follow_cursor(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    // Asking for the pointer waits for the main thread, which may itself be
+    // waiting for our lock. So never ask while holding it.
+    let cursor = app.cursor_position();
+    let (before, now) = {
+        let mut overlays = shared.overlays();
+        let idle = overlays.spots.values().all(Vec::is_empty) && overlays.clickable.is_none();
+        if idle || overlays.arranging.is_some() {
+            overlays.clickable = None;
+            return;
+        }
+        let Ok(cursor) = cursor else { return };
+        let over = overlays.screens.iter().find(|s| {
+            let x = (cursor.x - s.position.x as f64) / s.scale;
+            let y = (cursor.y - s.position.y as f64) / s.scale;
+            overlays.spots.get(&s.index).is_some_and(|spots| {
+                spots.iter().any(|[l, t, r, b]| x >= *l && x < *r && y >= *t && y < *b)
+            })
+        });
+        let now = over.map(|s| s.index);
+        (std::mem::replace(&mut overlays.clickable, now), now)
+    };
+    if before != now {
+        for (index, through) in [(before, true), (now, false)] {
+            if let Some(win) = index.and_then(|i| window(app, i)) {
+                let _ = win.set_ignore_cursor_events(through);
+            }
+        }
+    }
+}
+
+/// Background upkeep for the life of the app.
+pub fn run(app: AppHandle) {
+    std::thread::spawn(move || {
+        for tick in 0u64.. {
+            follow_cursor(&app);
+            if tick % 10 == 0 {
+                if let Err(e) = app.state::<Shared>().store().flush() {
+                    eprintln!("could not save widgets: {e}");
+                }
+            }
+            if tick % 40 == 0 {
+                sync(&app);
+            }
+            if tick % 600 == 0 {
+                notice_wallpaper(&app);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+}
+
+#[cfg(windows)]
+mod desktop {
+    use tauri::WebviewWindow;
+    use windows::core::w;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, HWND_BOTTOM, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE,
+    };
+
+    /// Keep a window under every app and above the wallpaper, also after Win+D.
+    pub fn pin(win: &WebviewWindow) {
+        let target = win.clone();
+        // Window ownership may only be changed from the thread that made it.
+        let _ = win.run_on_main_thread(move || {
+            // Tauri may use another version of the `windows` crate than we do.
+            let Ok(hwnd) = target.hwnd().map(|h| HWND(h.0)) else { return };
+            // SAFETY: `hwnd` is our own live window; a missing desktop is skipped.
+            unsafe {
+                if let Ok(desktop) = FindWindowW(w!("Progman"), None) {
+                    SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop.0 as isize);
+                }
+                let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, keep);
+            }
+        });
+    }
+}
+
+#[cfg(not(windows))]
+mod desktop {
+    pub fn pin(win: &tauri::WebviewWindow) {
+        let _ = win.set_always_on_bottom(true);
+    }
+}

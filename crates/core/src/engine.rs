@@ -43,13 +43,22 @@ impl Engine {
         Self { dir, adapters }
     }
 
-    /// Uses `~/.config/widgetengine`, like a Linux dotfile folder.
+    /// Uses `~/.config/widgetengine`, like a Linux dotfile folder, unless
+    /// `WIDGETENGINE_CONFIG_DIR` names another one.
     pub fn open_default() -> Result<Self> {
+        if let Some(dir) = std::env::var_os("WIDGETENGINE_CONFIG_DIR") {
+            return Ok(Self::new(dir.into(), crate::default_adapters()));
+        }
         let home = std::env::var_os("USERPROFILE")
             .or_else(|| std::env::var_os("HOME"))
             .ok_or_else(|| Error::msg("could not find your home folder"))?;
         let dir = Path::new(&home).join(".config").join("widgetengine");
         Ok(Self::new(dir, crate::default_adapters()))
+    }
+
+    /// Folder holding everything the app saves.
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn state(&self) -> Result<State> {
@@ -100,7 +109,7 @@ impl Engine {
             let prepared = self.adapter(tool).and_then(|a| {
                 // Profiles can come from other people: only accept installed items.
                 let known = a.list()?;
-                if let Some(id) = ids.iter().find(|id| !known.iter().any(|i| &i.id == *id)) {
+                if let Some(id) = ids.iter().find(|id| !known.iter().any(|i| i.id == a.item_id(id))) {
                     return Err(Error::msg(format!("\"{id}\" is not installed on this PC")));
                 }
                 Ok((a, a.snapshot()?))
@@ -306,6 +315,8 @@ mod tests {
                     title: id.into(),
                     kind: String::new(),
                     preview: None,
+                    tags: Vec::new(),
+                    added: None,
                 })
                 .into())
         }

@@ -13,6 +13,9 @@ pub struct Item {
     pub title: String,
     pub kind: String,
     pub preview: Option<PathBuf>,
+    pub tags: Vec<String>,
+    /// When it arrived on this PC, in milliseconds since 1970.
+    pub added: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -35,9 +38,13 @@ pub trait Adapter: Send + Sync {
     fn running(&self) -> bool;
     fn list(&self) -> Result<Vec<Item>>;
     fn active(&self) -> Result<Vec<String>>;
+    /// The listed item an id refers to, without extras such as a monitor number.
+    fn item_id<'a>(&self, id: &'a str) -> &'a str {
+        id
+    }
     /// Everything needed to return to the present state.
     fn snapshot(&self) -> Result<Value>;
-    /// Make exactly `ids` active. Must confirm the tool really changed.
+    /// Make `ids` active in place of what they replace. Must confirm the tool really changed.
     fn apply(&self, ids: &[String]) -> Result<()>;
     fn restore(&self, snapshot: &Value) -> Result<()>;
 }
