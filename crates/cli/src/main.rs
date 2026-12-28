@@ -1,17 +1,17 @@
-//! `widgetctl`: script Widgetengine from a terminal.
+//! `thunderctl`: script ThunderSkin from a terminal.
 
 use std::process::ExitCode;
 
-use widgetengine_core::{Engine, Error, Outcome, Result, Selection};
+use thunderskin_core::{Engine, Error, Outcome, Result, Selection};
 
 const USAGE: &str = "\
 Usage:
-  widgetctl status
-  widgetctl list <tool> [search]
-  widgetctl set <tool>=<item> [<tool>=<item> ...]
-  widgetctl apply <profile name>
-  widgetctl undo
-  widgetctl restore-original
+  thunderctl status
+  thunderctl list <tool> [search]
+  thunderctl set <tool>=<item> [<tool>=<item> ...]
+  thunderctl apply <profile name>
+  thunderctl undo
+  thunderctl restore-original
 
 Tools: wallpaper-engine, rainmeter";
 

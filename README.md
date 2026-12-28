@@ -1,4 +1,4 @@
-# widgetengine
+# ThunderSkin
 Bringing widgets and wallpapers closer.
 
 One app for your desktop: pick Wallpaper Engine wallpapers per screen, place
@@ -25,15 +25,15 @@ the clock. Run the tests with `cargo test`.
 ## Command line
 
 ```powershell
-cargo run -p widgetctl -- status
-cargo run -p widgetctl -- list rainmeter clock
-cargo run -p widgetctl -- apply "My profile"
-cargo run -p widgetctl -- undo
+cargo run -p thunderctl -- status
+cargo run -p thunderctl -- list rainmeter clock
+cargo run -p thunderctl -- apply "My profile"
+cargo run -p thunderctl -- undo
 ```
 
 ## Your files
 
-Everything is saved in `~/.config/widgetengine`. Set `WIDGETENGINE_CONFIG_DIR` to
+Everything is saved in `~/.config/thunderskin`. Set `THUNDERSKIN_CONFIG_DIR` to
 use another folder, for example while testing.
 
 - `widgets.json`: widgets, widget sets and settings.
@@ -61,14 +61,14 @@ rainmeter = ['illustro\Clock\Clock.ini']
 | `app/src-tauri/src/store.rs` | Saved widgets and settings |
 | `app/src-tauri/src/sets.rs` | Lets profiles and undo switch widget sets |
 | `crates/core` | Wallpaper Engine and Rainmeter adapters, profiles and undo |
-| `crates/cli` | The `widgetctl` command |
+| `crates/cli` | The `thunderctl` command |
 
 To add a widget, add an entry to `widgets.js`. To support another tool, implement
 `Adapter` in the core and add it to `default_adapters`.
 
 ## Known limits
 
-- `widgetctl` can't switch or undo widget sets, because the app keeps those.
+- `thunderctl` can't switch or undo widget sets, because the app keeps those.
 - Wallpaper Engine must be running, and playlists aren't supported yet.
 - Wallpapers rated Questionable or Mature are never shown.
 - "Application" wallpapers are hidden because they run arbitrary programs.

@@ -1,7 +1,7 @@
 [package]
-name = "widgetctl"
+name = "thunderctl"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-widgetengine-core = { path = "../core" }
+thunderskin-core = { path = "../core" }

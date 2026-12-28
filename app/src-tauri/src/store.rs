@@ -1,4 +1,4 @@
-//! Widget layouts and settings, kept in `~/.config/widgetengine/widgets.json`.
+//! Widget layouts and settings, kept in `~/.config/thunderskin/widgets.json`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use widgetengine_core::wallpaper::Values;
+use thunderskin_core::wallpaper::Values;
 
 /// The interface owns the shape of a widget; here it is only stored.
 pub type Widgets = Vec<Value>;
@@ -297,7 +297,7 @@ mod tests {
     use super::*;
 
     fn store() -> Store {
-        Store::open(std::env::temp_dir().join("widgetengine-test-does-not-exist.json"))
+        Store::open(std::env::temp_dir().join("thunderskin-test-does-not-exist.json"))
     }
 
     #[test]
