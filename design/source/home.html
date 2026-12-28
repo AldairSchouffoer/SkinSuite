@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, your screens</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#f3f3f1}a:hover{color:#ffffff}
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #8fb8ff;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 100vh; box-sizing: border-box; background: #1b1c1f; color: #f3f3f1; font-family: 'Geist', 'Segoe UI', sans-serif; font-size: 15px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 18px 32px"><span style="font-size: 19px; font-weight: 700; letter-spacing: -.02em">Widgetengine</span><span style="flex: 1"></span><a href="discover.html" style="display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 4px; background: #27292d; font-weight: 600; text-decoration: none">Discover</a><button style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 44px; padding: 0 18px; border-radius: 4px; font-weight: 600; text-decoration: none; white-space: nowrap; background: transparent; color: inherit; border: 0">Help</button><button style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 44px; padding: 0 18px; border-radius: 4px; font-weight: 600; text-decoration: none; white-space: nowrap; background: transparent; color: inherit; border: 0">Settings</button></div>
+<div style="padding: 4px 32px 32px; display: flex; flex-direction: column; gap: 30px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px">
+<sc-for list="{{ screens }}" as="s" hint-placeholder-count="2"><div><div style="position: relative; container-type: inline-size; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden"><img src="{{ s.src }}" alt="{{ s.wall }}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; left: 5%; top: 8%; color: {{ s.ink }}"><span style="display: block; font-size: 8cqw; line-height: .88; font-weight: 600; letter-spacing: -.055em">14:32</span><span style="display: block; font-size: 1.9cqw; font-weight: 500; margin-top: 1cqw">Sunday 27 December</span></span>
+<sc-for list="{{ s.minis }}" as="m" hint-placeholder-count="2"><span style="position: absolute; {{ m.pos }}; box-sizing: border-box; min-width: 19cqw; padding: 2cqw 2.3cqw; border-radius: 0.55cqw; background: #1b1c1f; color: #f3f3f1"><span style="display: block; font-size: 5cqw; line-height: 1; font-weight: 600; letter-spacing: -.045em">{{ m.big }}</span><span style="display: block; font-size: 1.75cqw; margin-top: .6cqw">{{ m.small }}</span></span></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px"><span style="flex: 1 1 160px"><span style="display: block; font-size: 24px; line-height: 1.15; font-weight: 600; letter-spacing: -.03em">{{ s.wall }}</span><span style="display: block; margin-top: 3px; color: #b4b6bb">{{ s.name }}, {{ s.count }} widgets</span></span><button aria-label="{{ s.nextLabel }}" onClick="{{ s.next }}" style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 44px; padding: 0 18px; border-radius: 4px; font-weight: 600; text-decoration: none; white-space: nowrap; background: transparent; color: #f3f3f1; border: 1px solid #7b7f88">Next wallpaper</button><a href="editor.html" style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 44px; padding: 0 18px; border-radius: 4px; font-weight: 600; text-decoration: none; white-space: nowrap; background: #f3f3f1; color: #1b1c1f; border: 0">Edit</a></div></div></sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: flex-start">
+<div style="flex: 999 1 560px; min-width: 0"><h2 style="margin: 0 0 14px; font-size: 20px; font-weight: 600; letter-spacing: -.02em">Your sets</h2><div style="display: flex; gap: 16px; overflow-x: auto; padding: 5px; margin: -5px"><sc-for list="{{ sets }}" as="p" hint-placeholder-count="4"><button aria-pressed="{{ p.on }}" onClick="{{ p.pick }}" style="flex: 1 0 190px; border: 0; padding: 0; background: transparent; color: inherit; text-align: left"><span style="display: grid; grid-template-columns: 1fr 1fr; gap: 3px; border-radius: 6px; overflow: hidden; outline: {{ p.ring }}; outline-offset: 3px"><img src="{{ p.a }}" alt="" style="display: block; width: 100%; height: 196px; object-fit: cover; object-position: 70% 50%"><img src="{{ p.b }}" alt="" style="display: block; width: 100%; height: 196px; object-fit: cover; object-position: 60% 50%"></span><span style="display: flex; justify-content: space-between; gap: 8px; margin-top: 10px"><span style="font-weight: 600">{{ p.name }}</span><span style="color: #b4b6bb">{{ p.note }}</span></span></button></sc-for></div></div>
+<div style="flex: 1 1 290px; box-sizing: border-box; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px; border-radius: 6px; background: #27292d"><sc-for list="{{ switches }}" as="t" hint-placeholder-count="3"><label style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer"><span>{{ t.name }}</span><input type="checkbox" checked="{{ t.on }}" onChange="{{ t.flip }}" style="width: 22px; height: 22px; margin: 0; accent-color: #f3f3f1"></label></sc-for></div>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(p) {
+super(p);
+this.walls = [['lake', 'Dusk lake', 'sample/lake.jpg', '#33244f', '#ffffff'], ['reef', 'Whale', 'sample/reef.jpg', '#0a3465', '#06264d'], ['forest', 'Misty pines', 'sample/forest.jpg', '#17413e', '#0f302f'], ['planet', 'Ringed planet', 'sample/planet.jpg', '#33104a', '#ffffff'], ['city', 'Rainy city', 'sample/city.jpg', '#0f3148', '#ffffff'], ['dunes', 'Red dunes', 'sample/dunes.jpg', '#5f1d2b', '#4a1420']].map(([id, wall, src, deep, ink]) => ({ id, wall, src, deep, ink }));
+this.sets = [['Everyday', 'lake', 'reef'], ['Gaming', 'planet', 'city'], ['Focus', 'forest', 'dunes'], ['Evening', 'city', 'lake']];
+this.state = { on: ['lake', 'reef'], screen: 0, set: 'Everyday', widgets: true, live: false, start: true };
+}
+renderVals() {
+const st = this.state;
+const extra = st.widgets ? [[{ pos: 'right: 5%; top: 8%', big: '12°', small: 'Partly cloudy' }, { pos: 'left: 5%; bottom: 8%', big: '61%', small: 'GPU load' }], [{ pos: 'right: 5%; top: 8%', big: '5', small: 'days to New Year' }, { pos: 'right: 5%; bottom: 8%', big: '16:58', small: 'Sunset' }]] : [[], []];
+const screens = st.on.map((id, n) => { const i = this.walls.findIndex((w) => w.id === id), w = this.walls[i]; return { ...w, name: 'Screen ' + (n + 1), nextLabel: 'Next wallpaper on screen ' + (n + 1), minis: extra[n], count: st.widgets ? 3 : 'no', on: st.screen === n, bg: st.screen === n ? '#f3f3f1' : 'transparent', fg: st.screen === n ? '#1b1c1f' : '#f3f3f1', show: () => this.setState({ screen: n }),
+next: () => this.setState({ set: '', on: st.on.map((x, k) => (k === n ? this.walls[(i + 1) % this.walls.length].id : x)) }) }; });
+const src = (id) => this.walls.find((w) => w.id === id).src;
+return {
+screens, hero: [screens[st.screen]],
+sets: this.sets.map(([name, a, b]) => ({ name, a: src(a), b: src(b), on: st.set === name, note: st.set === name ? 'On now' : '', ring: st.set === name ? '2px solid #f3f3f1' : 'none', pick: () => this.setState({ set: name, on: [a, b] }) })),
+switches: [['widgets', 'Show widgets'], ['live', 'Live editing'], ['start', 'Start with Windows']].map(([k, name]) => ({ name, on: st[k], flip: () => this.setState({ [k]: !st[k] }) }))
+};
+}
+}
+</script>
+</body>
+</html>

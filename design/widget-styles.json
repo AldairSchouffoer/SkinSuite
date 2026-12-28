@@ -1,0 +1,14 @@
+[
+  {"id": "plain", "name": "Plain", "font": "outfit", "color": "#ffffff", "accent": "#ff9b71", "scale": 100},
+  {"id": "dark", "name": "Dark", "font": "outfit", "color": "#f3f3f1", "accent": "#ff9b71", "scale": 100},
+  {"id": "light", "name": "Light", "font": "outfit", "color": "#17171c", "accent": "#d9482b", "scale": 100},
+  {"id": "tint", "name": "Tint", "font": "outfit", "color": "#ffffff", "accent": "#ffc08f", "scale": 100},
+  {"id": "glass", "name": "Glass", "font": "outfit", "color": "#ffffff", "accent": "#ffffff", "scale": 100},
+  {"id": "hairline", "name": "Hairline", "font": "outfit", "color": "#ffffff", "accent": "#ffffff", "scale": 100},
+  {"id": "magazine", "name": "Magazine", "font": "fraunces", "color": "#ffffff", "accent": "#ffdca8", "scale": 100},
+  {"id": "poster", "name": "Poster", "font": "barlow", "color": "#1c0d08", "accent": "#fff3e6", "scale": 108},
+  {"id": "flip", "name": "Flip board", "font": "barlow", "color": "#f5f3ee", "accent": "#ffcf4a", "scale": 100},
+  {"id": "terminal", "name": "Terminal", "font": "mono", "color": "#ffc46b", "accent": "#ffc46b", "scale": 90},
+  {"id": "lcd", "name": "Pocket LCD", "font": "mono", "color": "#1f271b", "accent": "#1f271b", "scale": 90},
+  {"id": "notebook", "name": "Notebook", "font": "caveat", "color": "#23324f", "accent": "#cf3f38", "scale": 118}
+]
