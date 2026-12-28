@@ -2,13 +2,17 @@
 
 mod icon;
 mod overlays;
+mod search;
 mod sets;
 mod store;
+mod subscribe;
 mod system;
+mod workshop;
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -18,12 +22,19 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
+use widgetengine_core::wallpaper::{self, Setting, Values};
 use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
 
 use overlays::{Overlays, Screen, Spot};
+use subscribe::Downloads;
+use system::OwnUse;
 use store::{Layout, SetName, Settings, Store, Widgets};
 
 const WALLPAPERS: &str = "wallpaper-engine";
+
+/// Use of the PC without the main window.
+#[derive(Default)]
+struct Measured(Mutex<Option<OwnUse>>);
 
 type Shown = CheckMenuItem<tauri::Wry>;
 
@@ -112,6 +123,23 @@ pub fn notice_wallpaper(app: &AppHandle) {
     let active = state.tools.into_iter().find(|t| t.id == WALLPAPERS).map(|t| t.active);
     if shared.store().set_showing(&active.unwrap_or_default()) {
         emit_state(app, None);
+        dress_wallpapers(app);
+    }
+}
+
+/// Give the wallpapers on the screens the brightness and other settings chosen for them.
+fn dress_wallpapers(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let screens: Vec<u32> = shared.overlays().screens.iter().map(|s| s.index).collect();
+    let looks: Vec<(u32, Values)> = {
+        let store = shared.store();
+        let look = |s: u32| Some((store.monitor(s), store.look(store.showing(s)?)?.clone()));
+        screens.into_iter().filter_map(look).collect()
+    };
+    for (monitor, values) in looks {
+        if let Err(e) = wallpaper::change(monitor, &values) {
+            eprintln!("could not change the wallpaper: {e}");
+        }
     }
 }
 
@@ -246,9 +274,76 @@ async fn launch(app: AppHandle, target: String) -> Reply<()> {
 }
 
 #[tauri::command]
-async fn open_workshop(app: AppHandle) -> Reply<()> {
-    let url = "steam://url/SteamWorkshopPage/431960";
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+async fn open_in_steam(app: AppHandle, id: String) -> Reply<()> {
+    workshop::open(&app, &id)
+}
+
+#[tauri::command]
+async fn search_workshop(text: String, page: u32) -> Reply<Vec<search::Found>> {
+    background(move || search::search(text.trim(), page)).await?
+}
+
+/// Subscribe to a wallpaper and wait until Steam has downloaded it. False when it was cancelled.
+#[tauri::command]
+async fn download_wallpaper(app: AppHandle, id: String) -> Reply<bool> {
+    background(move || {
+        app.state::<Downloads>().get(&id, |done, total| {
+            let _ = app.emit_to("main", "download", (&id, done, total));
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+fn cancel_download(downloads: tauri::State<Downloads>, id: String) {
+    downloads.cancel(&id);
+}
+
+/// What the app took while its window was closed, once that is known.
+#[tauri::command]
+fn background_use(measured: tauri::State<Measured>) -> Option<OwnUse> {
+    lock(&measured.0).clone()
+}
+
+#[tauri::command]
+async fn mute(app: AppHandle, on: bool) -> Reply<()> {
+    background(move || wallpaper::mute(on)).await?.map_err(|e| e.to_string())?;
+    app.state::<Shared>().store().patch_settings(serde_json::json!({ "muted": on }))?;
+    emit_state(&app, None);
+    Ok(())
+}
+
+#[tauri::command]
+async fn wallpaper_settings(app: AppHandle, id: String) -> Reply<Vec<Setting>> {
+    let look = app.state::<Shared>().store().look(&id).cloned().unwrap_or_default();
+    let mut all =
+        background(move || wallpaper::settings(&id)).await?.map_err(|e| e.to_string())?;
+    for setting in &mut all {
+        if let Some(value) = look.get(&setting.name) {
+            setting.value = value.clone();
+        }
+    }
+    Ok(all)
+}
+
+/// Change the wallpaper on a screen. `keep` is false to go back to how it was made.
+#[tauri::command]
+async fn change_wallpaper(app: AppHandle, screen: u32, id: String, values: Values, keep: bool) -> Reply<()> {
+    let monitor = {
+        let shared = app.state::<Shared>();
+        let mut store = shared.store();
+        if keep {
+            store.change_look(&id, values.clone());
+        } else {
+            store.forget_look(&id);
+        }
+        // Another wallpaper can be on by now.
+        (store.showing(screen) == Some(&id)).then(|| store.monitor(screen))
+    };
+    match monitor {
+        Some(n) => background(move || wallpaper::change(n, &values)).await?.map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -270,6 +365,7 @@ async fn get_state(app: AppHandle) -> Reply<State> {
     let active = state.tools.iter().find(|t| t.id == WALLPAPERS).map(|t| t.active.clone());
     if app.state::<Shared>().store().set_showing(&active.unwrap_or_default()) {
         emit_state(&app, None);
+        background(move || dress_wallpapers(&app)).await?;
     }
     Ok(state)
 }
@@ -277,10 +373,10 @@ async fn get_state(app: AppHandle) -> Reply<State> {
 #[tauri::command]
 async fn list_items(app: AppHandle, tool: String) -> Reply<Vec<Item>> {
     let items = with_engine(&app, move |e| e.list(&tool)).await?;
-    // The interface may only read the preview images themselves.
+    // The interface may only read the previews and videos themselves.
     let scope = app.asset_protocol_scope();
-    for preview in items.iter().filter_map(|i| i.preview.as_ref()) {
-        scope.allow_file(preview).map_err(|e| e.to_string())?;
+    for file in items.iter().flat_map(|i| [&i.preview, &i.video]).flatten() {
+        scope.allow_file(file).map_err(|e| e.to_string())?;
     }
     Ok(items)
 }
@@ -297,13 +393,6 @@ async fn apply_wallpaper(app: AppHandle, screen: u32, id: String) -> Reply<Vec<O
 async fn apply(app: AppHandle, label: String, selection: Selection) -> Reply<Vec<Outcome>> {
     let done = with_engine(&app, move |e| e.apply(&label, &selection)).await;
     emit_state(&app, None); // the widget set may have changed
-    done
-}
-
-#[tauri::command]
-async fn undo(app: AppHandle) -> Reply<Vec<Outcome>> {
-    let done = with_engine(&app, |e| e.undo()).await;
-    emit_state(&app, None);
     done
 }
 
@@ -326,7 +415,39 @@ pub fn show_main(app: &AppHandle) {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+        return;
     }
+    // Windows can't make a window while it handles an event, so not on this thread.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = open_main(&app) {
+            eprintln!("could not open the window: {e}");
+        }
+    });
+}
+
+fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+        .title("Widgetengine")
+        .inner_size(1360.0, 840.0)
+        .min_inner_size(1040.0, 640.0)
+        .build()?;
+    Ok(())
+}
+
+/// See what the app takes once its window has been closed for a while.
+fn measure_later(app: AppHandle) {
+    std::thread::spawn(move || {
+        let closed = || app.get_webview_window("main").is_none();
+        std::thread::sleep(Duration::from_secs(60));
+        if !closed() {
+            return;
+        }
+        let found = system::own_use(Duration::from_secs(10));
+        if closed() {
+            *lock(&app.state::<Measured>().0) = Some(found);
+        }
+    });
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
@@ -372,6 +493,10 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn main() {
+    // The app starts itself like this to download a wallpaper, see subscribe.rs.
+    if let Some(code) = subscribe::run_as_helper() {
+        std::process::exit(code);
+    }
     let mut engine = Engine::open_default().expect("could not open the settings folder");
     let store = Store::open(engine.dir().join("widgets.json"));
     let photos = store.photos();
@@ -389,27 +514,27 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(shared)
+        .manage(Downloads::default())
+        .manage(Measured::default())
         .setup(move |app| {
             for photo in &photos {
                 let _ = app.asset_protocol_scope().allow_file(photo);
             }
             build_tray(app)?;
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Widgetengine")
-                .inner_size(1360.0, 840.0)
-                .min_inner_size(1040.0, 640.0)
-                .visible(!std::env::args().any(|a| a == "--hidden"))
-                .build()?;
+            if !std::env::args().any(|a| a == "--hidden") {
+                open_main(app.handle())?;
+            }
             overlays::run(app.handle().clone());
+            // Wallpaper Engine forgets about muting when it restarts.
+            if app.state::<Shared>().store().settings().muted {
+                std::thread::spawn(|| wallpaper::mute(true));
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the main window keeps the widgets running; Quit is in the tray.
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
+            // Closing the main window frees its memory. The widgets go on; Quit is in the tray.
+            if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
+                measure_later(window.app_handle().clone());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -427,22 +552,31 @@ fn main() {
             pick_photo,
             pick_shortcuts,
             launch,
-            open_workshop,
+            open_in_steam,
+            search_workshop,
+            download_wallpaper,
+            cancel_download,
+            background_use,
+            mute,
+            wallpaper_settings,
+            change_wallpaper,
             get_startup,
             set_startup,
             get_state,
             list_items,
             apply_wallpaper,
             apply,
-            undo,
             restore_original,
             save_profile
         ])
         .build(tauri::generate_context!())
         .expect("could not start Widgetengine")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app, event| match event {
+            // Without a code it is only because no window is open.
+            tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            tauri::RunEvent::Exit => {
                 let _ = app.state::<Shared>().store().flush();
             }
+            _ => {}
         });
 }

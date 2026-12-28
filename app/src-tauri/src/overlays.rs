@@ -40,6 +40,12 @@ pub struct Overlays {
     pub arranging: Option<u32>,
 }
 
+impl Overlays {
+    fn idle(&self) -> bool {
+        self.spots.values().all(Vec::is_empty) && self.clickable.is_none()
+    }
+}
+
 /// Screens with the main one first, then from left to right.
 fn read_screens(app: &AppHandle) -> Vec<Screen> {
     let primary = app.primary_monitor().ok().flatten().map(|m| *m.position());
@@ -187,13 +193,16 @@ pub fn arrange(app: &AppHandle, index: Option<u32>) {
 /// Let clicks through except on tasks and shortcuts.
 fn follow_cursor(app: &AppHandle) {
     let shared = app.state::<Shared>();
+    // Nearly always there is nothing to click, and then this costs nothing.
+    if shared.overlays().idle() {
+        return;
+    }
     // Asking for the pointer waits for the main thread, which may itself be
     // waiting for our lock. So never ask while holding it.
     let cursor = app.cursor_position();
     let (before, now) = {
         let mut overlays = shared.overlays();
-        let idle = overlays.spots.values().all(Vec::is_empty) && overlays.clickable.is_none();
-        if idle || overlays.arranging.is_some() {
+        if overlays.idle() || overlays.arranging.is_some() {
             overlays.clickable = None;
             return;
         }

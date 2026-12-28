@@ -7,6 +7,7 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use widgetengine_core::wallpaper::Values;
 
 /// The interface owns the shape of a widget; here it is only stored.
 pub type Widgets = Vec<Value>;
@@ -19,6 +20,10 @@ pub struct Settings {
     pub units: String,
     pub hour12: bool,
     pub visible: bool,
+    /// Changes in the editor go to the desktop right away.
+    pub live: bool,
+    /// Wallpaper sound is off.
+    pub muted: bool,
     /// Screen -> Wallpaper Engine monitor, where the two disagree.
     pub screen_map: BTreeMap<u32, u32>,
 }
@@ -30,6 +35,8 @@ impl Default for Settings {
             units: "c".into(),
             hour12: false,
             visible: true,
+            live: true,
+            muted: false,
             screen_map: BTreeMap::new(),
         }
     }
@@ -45,6 +52,8 @@ struct Saved {
     sets: BTreeMap<String, Set>,
     /// The set on the desktop. Empty means `MAIN`.
     set: String,
+    /// Wallpaper id -> what was changed about it, such as its brightness.
+    looks: BTreeMap<String, Values>,
 }
 
 /// The set that is always there.
@@ -127,6 +136,20 @@ impl Store {
 
     pub fn showing(&self, screen: u32) -> Option<&String> {
         self.showing.get(&Some(self.monitor(screen))).or_else(|| self.showing.get(&None))
+    }
+
+    pub fn look(&self, wallpaper: &str) -> Option<&Values> {
+        self.saved.looks.get(wallpaper)
+    }
+
+    pub fn change_look(&mut self, wallpaper: &str, values: Values) {
+        self.saved.looks.entry(wallpaper.into()).or_default().extend(values);
+        self.dirty = true;
+    }
+
+    pub fn forget_look(&mut self, wallpaper: &str) {
+        self.saved.looks.remove(wallpaper);
+        self.dirty = true;
     }
 
     fn own_key(&self, screen: u32) -> Option<String> {
@@ -310,6 +333,17 @@ mod tests {
         s.delete_set(&work);
         assert_eq!((s.set(), s.layout(0).widgets.len()), (MAIN, 1));
         assert!(s.show_set(&work).is_err());
+    }
+
+    #[test]
+    fn changes_to_a_wallpaper_add_up() {
+        let mut s = store();
+        let values = |v: Value| v.as_object().unwrap().clone();
+        s.change_look("a", values(json!({"wec_brs": 60, "volume": 5})));
+        s.change_look("a", values(json!({"volume": 0})));
+        assert_eq!(s.look("a").unwrap(), &values(json!({"wec_brs": 60, "volume": 0})));
+        s.forget_look("a");
+        assert!(s.look("a").is_none());
     }
 
     #[test]

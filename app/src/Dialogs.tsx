@@ -6,7 +6,11 @@ import { searchPlace } from "./weather";
 export function SettingsDialog(props: { view: View; onClose: () => void; onError: (text: string) => void }) {
   const { settings, screens } = props.view;
   const [startup, setStartup] = useState(false);
-  useEffect(() => void api.getStartup().then(setStartup), []);
+  const [quiet, setQuiet] = useState<{ memory: number; cpu: number } | null>(null);
+  useEffect(() => {
+    void api.getStartup().then(setStartup);
+    void api.backgroundUse().then(setQuiet);
+  }, []);
   return (
     <Dialog title="Settings" onClose={props.onClose}>
       <PlaceField place={settings.place} />
@@ -68,6 +72,8 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
       )}
       <p className="note-line">
         Closing the window keeps your widgets on. To quit, use the icon next to the clock.
+        {quiet &&
+          ` With the window closed, Widgetengine last used ${Math.round(quiet.memory / 1e6)} MB of memory and ${(quiet.cpu * 100).toFixed(1)}% of the processor.`}
       </p>
     </Dialog>
   );
@@ -140,9 +146,9 @@ export function ProfilesDialog(props: {
 }) {
   const [name, setName] = useState("");
   return (
-    <Dialog title="Profiles" onClose={props.onClose}>
+    <Dialog title="Your sets" onClose={props.onClose}>
       <p className="note-line">
-        A profile remembers the wallpaper on each screen, your widget set and your Rainmeter skins.
+        A set remembers the wallpaper on each screen, your widget layout and your Rainmeter skins.
       </p>
       {props.profiles.map((p) => (
         <div className="row" key={p.name}>
@@ -166,7 +172,7 @@ export function ProfilesDialog(props: {
       >
         <input
           type="text"
-          aria-label="Profile name"
+          aria-label="Set name"
           placeholder="Name for the current setup"
           maxLength={60}
           value={name}
@@ -175,7 +181,7 @@ export function ProfilesDialog(props: {
         <button disabled={props.busy || !name.trim()}>Save</button>
       </form>
       <button disabled={props.busy || !props.canRestore} onClick={props.onRestore}>
-        Restore original wallpaper, widget set and skins
+        Restore original wallpaper, widget layout and skins
       </button>
     </Dialog>
   );
@@ -192,10 +198,10 @@ export function SetsDialog(props: {
   const [deleting, setDeleting] = useState<string | null>(null);
   const fail = (e: unknown) => props.onError(String(e));
   return (
-    <Dialog title="Widget sets" onClose={props.onClose}>
+    <Dialog title="Widget layouts" onClose={props.onClose}>
       <p className="note-line">
-        Each set has its own widgets on every screen. Save one in a profile to switch it together
-        with a wallpaper.
+        Each layout has its own widgets on every screen. A set remembers which
+        layout was on.
       </p>
       {props.view.sets
         .filter((s) => s.id !== "main")
@@ -244,8 +250,8 @@ export function SetsDialog(props: {
         <div className="row">
           <input
             type="text"
-            aria-label="Name of the new set"
-            placeholder="Name for a new set"
+            aria-label="Name of the new layout"
+            placeholder="Name for a new layout"
             maxLength={60}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -270,12 +276,21 @@ export function HelpDialog(props: { onClose: () => void }) {
   return (
     <Dialog title="Help" onClose={props.onClose}>
       <ol className="help">
-        <li>Pick a wallpaper on the left. It changes right away.</li>
-        <li>Pick a widget on the right to place it on the wallpaper.</li>
+        <li>Click Edit under a screen. Your recent wallpapers are at the bottom, with a button for all. Done takes you back.</li>
+        <li>Click a widget on the right to add it. Click it again to remove it.</li>
+        <li>
+          Discover finds new wallpapers. "Add to my wallpapers" downloads one through Steam, which has
+          to be running.
+        </li>
+        <li>Open Wallpaper on the right for its volume, brightness, hue and own settings.</li>
         <li>Drag a widget to move it, and drag its dot to resize it.</li>
-        <li>Click a widget to change its text, colors and other settings.</li>
+        <li>Click a widget to change its style, text and other settings.</li>
+        <li>
+          With Live editing on, changes show on the desktop right away. With it off, they wait for
+          "Apply" or "Done".
+        </li>
         <li>Use "Arrange on desktop" to place widgets on the desktop itself.</li>
-        <li>Save the wallpaper and widget set as a profile to come back to them later.</li>
+        <li>Save what is on now under Sets on the Home page to come back to it later.</li>
       </ol>
       <dl className="keys">
         {KEYS.map(([keys, what]) => (

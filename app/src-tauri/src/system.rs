@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sysinfo::{Disks, System};
+use sysinfo::{Disks, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 #[derive(Clone, Serialize)]
 pub struct Stats {
@@ -63,4 +63,41 @@ impl Monitor {
         self.last = Some((Instant::now(), stats.clone()));
         stats
     }
+}
+
+/// What the app itself takes, with the browser processes that draw its windows.
+#[derive(Clone, Serialize)]
+pub struct OwnUse {
+    /// Bytes.
+    memory: u64,
+    /// Part of the whole processor, 0 to 1.
+    cpu: f32,
+}
+
+/// Takes `time`, because processor use is measured over a while.
+pub fn own_use(time: Duration) -> OwnUse {
+    let mut system = System::new();
+    let mut refresh = || {
+        let kind = ProcessRefreshKind::nothing().with_memory().with_cpu();
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    };
+    refresh();
+    std::thread::sleep(time);
+    refresh();
+    let all = system.processes();
+    let ours = |start: Pid| {
+        let mut pid = Some(start);
+        // A short limit, because Windows reuses numbers and that could make a circle.
+        (0..8).any(|_| {
+            let found = pid == Some(Pid::from_u32(std::process::id()));
+            pid = pid.and_then(|p| all.get(&p)?.parent());
+            found
+        })
+    };
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+    let (memory, cpu) = all
+        .iter()
+        .filter(|(pid, _)| ours(**pid))
+        .fold((0, 0.0), |(m, c), (_, p)| (m + p.memory(), c + p.cpu_usage()));
+    OwnUse { memory, cpu: cpu / 100.0 / cores }
 }

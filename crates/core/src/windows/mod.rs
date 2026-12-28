@@ -72,6 +72,21 @@ fn launch(exe: &Path, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// Run a program with its arguments exactly as written, for tools that read the whole line themselves.
+fn launch_line(exe: &Path, line: &str) -> Result<()> {
+    keep_std_handles_private();
+    let mut child = Command::new(exe)
+        .raw_arg(line)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()?;
+    // It passes the line on and stops. Not worth failing over when that takes long.
+    let _ = wait_until("no answer", 2, || !matches!(child.try_wait(), Ok(None)));
+    Ok(())
+}
+
 /// Poll until `check` holds; the tools don't report success themselves.
 fn wait_until(what: &str, seconds: u64, mut check: impl FnMut() -> bool) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(seconds);

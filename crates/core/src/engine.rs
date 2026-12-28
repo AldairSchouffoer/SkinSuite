@@ -328,6 +328,7 @@ mod tests {
                     preview: None,
                     tags: Vec::new(),
                     added: None,
+                    video: None,
                 })
                 .into())
         }

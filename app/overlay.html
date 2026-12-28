@@ -7,9 +7,19 @@
   <body>
     <div id="stage"></div>
     <div id="tools" hidden>
-      <span>Drag widgets to move them, drag the dot to resize.</span>
-      <button id="flip">Move this bar</button>
-      <button id="done">Done</button>
+      <div id="chosen">
+        <b id="name"></b>
+        <div id="looks" role="group" aria-label="Style"></div>
+        <input id="size" type="range" min="30" max="500" aria-label="Size" />
+        <button id="remove">Remove</button>
+      </div>
+      <p id="none">Click a widget to change it, or drag it to move it.</p>
+      <div id="bottom">
+        <div id="kinds" role="group" aria-label="Widgets"></div>
+        <button id="undo">Undo</button>
+        <button id="flip">Move this bar</button>
+        <button id="done">Done</button>
+      </div>
     </div>
     <script type="module" src="/src/overlay.ts"></script>
   </body>
