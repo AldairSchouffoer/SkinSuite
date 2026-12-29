@@ -89,10 +89,13 @@ export type Screen = {
 };
 /** Screens in the order they stand in, from left to right. */
 export const asPlaced = (screens: Screen[]) => [...screens].sort((a, b) => a.x - b.x || a.y - b.y);
+/** A wallpaper per screen, one across all of them, or the same on all. */
+export type Spread = "each" | "stretch" | "same";
 export type View = {
   settings: Settings;
   screens: Screen[];
   showing: Record<number, string>;
+  spread: Spread;
   layouts: Record<number, { own: boolean; widgets: Widget[] }>;
   sets: { id: string; name: string }[];
   /** Id of the set on the desktop. */
@@ -135,6 +138,8 @@ export type LiveData = {
 };
 
 export const api = {
+  /** `screen` is the one whose wallpaper stays when there is one for all. */
+  spread: (to: Spread, screen: number) => invoke<void>("spread_wallpapers", { to, screen }),
   state: () => invoke<State>("get_state"),
   list: (tool: string) => invoke<Item[]>("list_items", { tool }),
   apply: (label: string, selection: Selection) => invoke<Outcome[]>("apply", { label, selection }),

@@ -45,6 +45,9 @@ input[type=color] { width: 44px; height: 32px; padding: 2px; background: var(--b
 /* One of a few choices, underlined. */
 .chips { display: flex; flex-wrap: wrap; }
 .chips button { padding: 0 12px; background: none; font-weight: 400; text-underline-offset: 7px; text-decoration-thickness: 2px; }
+.spread { margin-left: -12px; }
+#home > .spread { margin: -12px 0 -14px -12px; }
+.spread[aria-busy=true] { opacity: .5; }
 .chips button[aria-pressed=true] { font-weight: 700; text-decoration-line: underline; }
 
 
@@ -316,3 +319,4 @@ dialog[open]::backdrop { animation: appear .25s; }
 ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background: transparent content-box; }
 :is([data-scrolls], [data-near])::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / .32); }
 [data-near]::-webkit-scrollbar-thumb:hover { background-color: rgb(255 255 255 / .55); }
+.head > .chips:first-child { margin-left: -12px; }

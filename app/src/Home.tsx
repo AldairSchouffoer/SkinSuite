@@ -1,8 +1,9 @@
 // The first page: what is on each screen now, and your wallpapers to switch to.
 import { useMemo, useState } from "react";
-import { asPlaced, type Item, type View } from "./api";
+import { asPlaced, type Item, type Spread, type View } from "./api";
 import { SmallPreview } from "./Preview";
 import { recentFirst, WallTile } from "./Recent";
+import { isVisualizer, KindTabs, partOf, SpreadChoice, type Kind } from "./Spread";
 import { Chips } from "./ui";
 
 /** How many wallpapers each part shows. */
@@ -19,14 +20,19 @@ export function Home(props: {
   onEdit: (screen: number) => void;
   onUse: (screen: number, id: string) => void;
   onAll: () => void;
+  onSpread: (to: Spread, screen: number) => void;
 }) {
   const { view, wallpapers, busy } = props;
   const { settings, screens } = view;
   const [picked, setPicked] = useState(0);
   const placed = asPlaced(screens);
   const target = screens[picked] ? picked : 0;
+  const [kind, setKind] = useState<Kind>("walls");
   const find = (id?: string) => wallpapers.find((w) => w.id === id);
-  const all = useMemo(() => recentFirst(wallpapers), [wallpapers, view.showing]);
+  const own = useMemo(() => wallpapers.filter((w) => !isVisualizer(w)), [wallpapers]);
+  const visualizers = useMemo(() => wallpapers.filter(isVisualizer), [wallpapers]);
+  const recent = useMemo(() => recentFirst(own), [own, view.showing]);
+  const all = kind === "walls" ? recent : visualizers;
   const walls = (from: number, to: number) => (
     <div className="walls">
       {all.slice(from, to).map((item) => (
@@ -43,6 +49,7 @@ export function Home(props: {
 
   return (
     <div id="home">
+      <SpreadChoice screens={screens.length} value={view.spread} busy={!!busy} onPick={(to) => props.onSpread(to, target)} />
       <div id="screens">
         {placed.map((s) => {
           const wallpaper = find(view.showing[s.index]);
@@ -51,6 +58,7 @@ export function Home(props: {
             <section key={s.index} aria-label={s.label}>
               <SmallPreview
                 screen={s}
+                part={view.spread === "stretch" ? partOf(s, screens) : undefined}
                 image={wallpaper?.preview ?? null}
                 widgets={settings.visible ? widgets : []}
               />
@@ -83,11 +91,16 @@ export function Home(props: {
         })}
       </div>
 
-      {all.length > 0 && (
+      {wallpapers.length > 0 && (
         <section aria-label="Your wallpapers">
           <div className="head">
-            <h2>Recent wallpapers</h2>
-            {screens.length > 1 && (
+            {visualizers.length ? (
+              <KindTabs walls="Recent wallpapers" value={kind} onPick={setKind} />
+            ) : (
+              <h2>Recent wallpapers</h2>
+            )}
+            <div className="gap" />
+            {screens.length > 1 && view.spread === "each" && (
               <Chips
                 label="Put wallpapers on"
                 options={placed.map((s) => [s.index, `On ${s.label}`] as [number, string])}
@@ -95,13 +108,12 @@ export function Home(props: {
                 onPick={setPicked}
               />
             )}
-            <div className="gap" />
             <button className="outline" onClick={props.onAll}>
-              All {wallpapers.length} wallpapers
+              All {own.length} wallpapers
             </button>
           </div>
           {walls(0, RECENT)}
-          {all.length > RECENT && (
+          {kind === "walls" && all.length > RECENT && (
             <>
               <h2>Less recent</h2>
               {walls(RECENT, RECENT + EARLIER)}

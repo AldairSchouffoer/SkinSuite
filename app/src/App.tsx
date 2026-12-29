@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { api, asPlaced, type Item, type Outcome, type State, type View, type WallpaperSetting, type Widget } from "./api";
+import { api, asPlaced, type Item, type Outcome, type Spread, type State, type View, type WallpaperSetting, type Widget } from "./api";
 import { HelpDialog, ProfilesDialog, SetsDialog, SettingsDialog } from "./Dialogs";
 import { Discover } from "./Discover";
 import { Downloads } from "./Downloads";
@@ -14,6 +14,7 @@ import { Maker } from "./Maker";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
+import { isVisualizer, partOf, SpreadChoice } from "./Spread";
 import { Chips, glide, Hints, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { copyLook, matchWall, setLook } from "./widgets/looks";
@@ -188,9 +189,24 @@ export default function App() {
     [isLive, useWallpaper, screen, tell, wallpapers],
   );
   const next = (on: number) => {
-    const all = wallpapers ?? [];
-    const at = all.findIndex((i) => i.id === view?.showing[on]);
+    // From a visualizer to the next one, and from a wallpaper to the next one.
+    const from = wallpapers?.find((i) => i.id === view?.showing[on]);
+    const all = (wallpapers ?? []).filter((i) => isVisualizer(i) === (!!from && isVisualizer(from)));
+    const at = all.findIndex((i) => i === from);
     if (all.length) void useWallpaper(on, all[(at + 1) % all.length].id);
+  };
+
+  const spread = view?.spread ?? "each";
+  const setSpread = async (to: Spread, keep = screen) => {
+    if (busy) return;
+    setToast({ text: "Wallpaper Engine restarts for this. Your wallpaper is back in a few seconds." });
+    const both = (view?.screens.length ?? 0) > 2 ? "all screens" : "both screens";
+    const done = {
+      each: "Each screen now has its own wallpaper. Pick a screen, then a wallpaper",
+      stretch: `One wallpaper now goes across ${both}`,
+      same: `The same wallpaper is now on ${both}`,
+    };
+    await run("spread", () => api.spread(to, keep), done[to]);
   };
 
   /** Put what waits for a screen on the desktop. Returns whether that worked. */
@@ -463,6 +479,7 @@ export default function App() {
               onEdit={edit}
               onUse={(on, id) => void useWallpaper(on, id)}
               onAll={() => open("library")}
+              onSpread={(to, keep) => void setSpread(to, keep)}
             />
           )}
         </main>
@@ -491,6 +508,8 @@ export default function App() {
             screens={screens}
             screen={screen}
             onScreen={setScreen}
+            spread={spread}
+            onSpread={(to) => void setSpread(to)}
             onUse={trail.includes("editor") ? use : (id) => void useWallpaper(screen, id)}
             onBack={back}
             onMore={discover}
@@ -575,6 +594,7 @@ export default function App() {
           {area ? (
             <EditorPreview
               screen={area}
+              part={spread === "stretch" ? partOf(area, view!.screens) : undefined}
               image={now?.preview ?? null}
               title={now?.title ?? "No wallpaper picked yet"}
               editing={widget && nameOf(widget)}
@@ -601,6 +621,7 @@ export default function App() {
             ) : side === "wallpaper" ? (
               <>
                 {tabs}
+                <SpreadChoice screens={screens.length} value={spread} busy={!!busy} onPick={(to) => void setSpread(to)} />
                 {adjusted && shown && !draft?.wallpaper ? (
                   <Adjust
                     key={`${screen} ${shown}`}

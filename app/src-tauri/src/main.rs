@@ -28,7 +28,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use widgetengine_core::wallpaper::{self, Setting, Values};
+use widgetengine_core::wallpaper::{self, Setting, Spread, Values};
 use widgetengine_core::games::{self, Game};
 use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
 
@@ -89,6 +89,8 @@ struct View {
     settings: Settings,
     screens: Vec<Screen>,
     showing: BTreeMap<u32, String>,
+    /// How the wallpapers are spread over the screens.
+    spread: Spread,
     layouts: BTreeMap<u32, Layout>,
     sets: Vec<SetName>,
     /// Id of the set on the desktop.
@@ -110,6 +112,7 @@ fn view(app: &AppHandle) -> View {
             .iter()
             .filter_map(|s| Some((s.index, store.showing(s.index)?.clone())))
             .collect(),
+        spread: store.spread(),
         layouts: screens.iter().map(|s| (s.index, store.layout(s.index))).collect(),
         screens,
     }
@@ -131,10 +134,19 @@ pub fn notice_wallpaper(app: &AppHandle) {
     let state = lock(&shared.engine).state();
     let Ok(state) = state else { return };
     let active = state.tools.into_iter().find(|t| t.id == WALLPAPERS).map(|t| t.active);
-    if shared.store().set_showing(&active.unwrap_or_default()) {
+    if take_showing(app, &active.unwrap_or_default()) {
         emit_state(app, None);
         dress_wallpapers(app);
     }
+}
+
+/// Keep what is on the screens now. Returns whether that is something new.
+fn take_showing(app: &AppHandle, active: &[String]) -> bool {
+    let spread = wallpaper::spread().unwrap_or_default();
+    let shared = app.state::<Shared>();
+    let mut store = shared.store();
+    // Both, whatever the first says.
+    store.set_showing(active) | store.set_spread(spread)
 }
 
 /// Give the wallpapers on the screens the brightness and other settings chosen for them.
@@ -485,7 +497,7 @@ fn hold_update(hold: tauri::State<update::Hold>, on: bool) {
 async fn get_state(app: AppHandle) -> Reply<State> {
     let state = with_engine(&app, |e| e.state()).await?;
     let active = state.tools.iter().find(|t| t.id == WALLPAPERS).map(|t| t.active.clone());
-    if app.state::<Shared>().store().set_showing(&active.unwrap_or_default()) {
+    if take_showing(&app, &active.unwrap_or_default()) {
         emit_state(&app, None);
         background(move || dress_wallpapers(&app)).await?;
     }
@@ -509,6 +521,27 @@ async fn apply_wallpaper(app: AppHandle, screen: u32, id: String) -> Reply<Vec<O
     let monitor = app.state::<Shared>().store().monitor(screen);
     let selection = Selection::from([(WALLPAPERS.to_string(), vec![format!("{id}#{monitor}")])]);
     with_engine(&app, move |e| e.apply("Wallpaper", &selection)).await
+}
+
+/// Give each screen its own wallpaper, or one to all of them. `screen` is the one whose wallpaper stays.
+#[tauri::command]
+async fn spread_wallpapers(app: AppHandle, to: Spread, screen: u32) -> Reply<()> {
+    let (monitors, keep, muted) = {
+        let shared = app.state::<Shared>();
+        let screens: Vec<u32> = shared.overlays().screens.iter().map(|s| s.index).collect();
+        let store = shared.store();
+        let monitors: Vec<u32> = screens.into_iter().map(|s| store.monitor(s)).collect();
+        (monitors, store.monitor(screen), store.settings().muted)
+    };
+    with_engine(&app, move |_| wallpaper::set_spread(to, &monitors, keep)).await?;
+    background(move || {
+        // Wallpaper Engine forgets about muting when it restarts.
+        if muted {
+            let _ = wallpaper::mute(true);
+        }
+        notice_wallpaper(&app);
+    })
+    .await
 }
 
 #[tauri::command]
@@ -724,6 +757,7 @@ fn main() {
             get_state,
             list_items,
             apply_wallpaper,
+            spread_wallpapers,
             apply,
             restore_original,
             save_profile,

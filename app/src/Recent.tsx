@@ -5,6 +5,7 @@ import type { Found, Item } from "./api";
 import { find } from "./finder";
 import { matching } from "./Library";
 import { sized } from "./Discover";
+import { isVisualizer, KindTabs, type Kind } from "./Spread";
 
 const KEY = "recent";
 const HIDDEN = "recent-hidden";
@@ -73,6 +74,11 @@ export function Recent(props: {
     setHidden(on);
   };
   const items = props.items ?? [];
+  const own = items.filter((i) => !isVisualizer(i));
+  const visualizers = items.filter(isVisualizer);
+  const [kind, setKind] = useState<Kind>(() =>
+    visualizers.some((i) => i.id === props.showing) ? "visualizers" : "walls",
+  );
   const search = text.trim();
 
   // Also look on the Workshop, once typing stops.
@@ -91,7 +97,9 @@ export function Recent(props: {
 
   const shown = search
     ? matching(items, search).slice(0, LENGTH)
-    : recentFirst(items, recent).slice(0, LENGTH);
+    : kind === "visualizers"
+      ? visualizers
+      : recentFirst(own, recent).slice(0, LENGTH);
   const fresh = found.filter((f) => !items.some((i) => i.id === f.id)).slice(0, 12);
 
   if (hidden)
@@ -105,7 +113,11 @@ export function Recent(props: {
   return (
     <section id="row" aria-label="Wallpapers">
       <div className="head">
-        <h2>{search ? `Wallpapers for “${search}”` : "Recent wallpapers"}</h2>
+        {search || !visualizers.length ? (
+          <h2>{search ? `Wallpapers for “${search}”` : "Recent wallpapers"}</h2>
+        ) : (
+          <KindTabs walls="Recent wallpapers" value={kind} onPick={setKind} />
+        )}
         <div className="gap" />
         <input
           type="search"
@@ -115,7 +127,7 @@ export function Recent(props: {
           onChange={(e) => setText(e.target.value)}
         />
         <button className="outline" onClick={props.onAll}>
-          All {items.length || ""} wallpapers
+          All {own.length || ""} wallpapers
         </button>
         <button className="plain" aria-expanded data-hint="Hide this row for a larger preview." onClick={() => hide(true)}>
           Hide

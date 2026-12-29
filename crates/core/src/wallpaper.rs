@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[cfg(not(windows))]
@@ -27,6 +27,19 @@ pub struct Setting {
     pub choices: Vec<(String, Value)>,
     /// Only counts while this other setting has this value.
     pub when: Option<(String, String)>,
+}
+
+/// How the wallpapers are spread over the screens.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Spread {
+    /// Each screen has its own.
+    #[default]
+    Each,
+    /// One wallpaper across all screens.
+    Stretch,
+    /// The same one on every screen.
+    Same,
 }
 
 /// Settings every wallpaper has. 50 is the middle: no change.
@@ -125,6 +138,23 @@ pub fn mute(on: bool) -> Result<()> {
     return crate::windows::wallpaper_engine::mute(on);
     #[cfg(not(windows))]
     Err(Error::msg(format!("can't set mute to {on} on this system")))
+}
+
+/// How the wallpapers are spread over the screens now.
+pub fn spread() -> Result<Spread> {
+    #[cfg(windows)]
+    return crate::windows::wallpaper_engine::spread();
+    #[cfg(not(windows))]
+    Err(Error::NotInstalled("Wallpaper Engine"))
+}
+
+/// Spread them another way. Wallpaper Engine restarts for this, which takes some seconds.
+/// The wallpaper of monitor `keep` stays when there is one for all `monitors`.
+pub fn set_spread(to: Spread, monitors: &[u32], keep: u32) -> Result<()> {
+    #[cfg(windows)]
+    return crate::windows::wallpaper_engine::set_spread(to, monitors, keep);
+    #[cfg(not(windows))]
+    Err(Error::msg(format!("can't set {to:?} on {monitors:?}, keeping {keep}, on this system")))
 }
 
 /// Where Wallpaper Engine is installed.

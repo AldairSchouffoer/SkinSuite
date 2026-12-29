@@ -1,7 +1,8 @@
 // The page with all your wallpapers.
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { Item } from "./api";
+import type { Item, Spread } from "./api";
 import { WallTile } from "./Recent";
+import { isVisualizer, SpreadChoice } from "./Spread";
 import { Chips } from "./ui";
 
 const TYPE_NAMES: Record<string, string> = {
@@ -9,7 +10,8 @@ const TYPE_NAMES: Record<string, string> = {
   web: "Web",
   video: "Video",
 };
-const typeOf = (item: Item) => (item.kind in TYPE_NAMES ? item.kind : "other");
+const typeOf = (item: Item) =>
+  isVisualizer(item) ? "visualizer" : (item.kind in TYPE_NAMES ? item.kind : "other");
 
 /** Newest first, the order here and of "Next wallpaper". */
 export const inOrder = (items: Item[]) =>
@@ -33,6 +35,8 @@ export const Library = memo(function Library(props: {
   /** The one a wallpaper goes on. */
   screen: number;
   onScreen: (screen: number) => void;
+  spread: Spread;
+  onSpread: (to: Spread) => void;
   onUse: (id: string) => void;
   onBack: () => void;
   /** Look for new wallpapers. */
@@ -44,12 +48,15 @@ export const Library = memo(function Library(props: {
 
   const types = useMemo(() => {
     const found = new Set(items.map(typeOf));
-    const named = [...Object.entries(TYPE_NAMES), ["other", "Other"] as [string, string]];
+    const named = [...Object.entries(TYPE_NAMES), ["other", "Other"] as [string, string], ["visualizer", "Visualizers"] as [string, string]];
     return [["all", "All"], ...named.filter(([t]) => found.has(t))] as [string, string][];
   }, [props.items]);
 
   const shown = useMemo(() => {
-    return matching(items, search).filter((i) => type === "all" || typeOf(i) === type);
+    return matching(items, search).filter((i) =>
+      // Visualizers have their own tab, but a search finds everything.
+      type === "all" ? !!search.trim() || !isVisualizer(i) : typeOf(i) === type,
+    );
   }, [props.items, search, type]);
 
   // Bring the wallpaper that is on now into view, once.
@@ -78,7 +85,7 @@ export const Library = memo(function Library(props: {
         <input
           type="search"
           autoFocus
-          placeholder={`Search ${items.length} wallpapers`}
+          placeholder={`Search ${items.filter((i) => !isVisualizer(i)).length} wallpapers`}
           aria-label="Search wallpapers"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -89,7 +96,9 @@ export const Library = memo(function Library(props: {
       </header>
       <div className="filters">
         <Chips label="Type" options={types} value={type} onPick={setType} />
-        {props.screens.length > 1 && (
+        <div className="gap" />
+        <SpreadChoice screens={props.screens.length} value={props.spread} busy={!!props.busy} onPick={props.onSpread} />
+        {props.screens.length > 1 && props.spread === "each" && (
           <Chips
             label="Put wallpapers on"
             options={props.screens.map(([i, label]) => [i, `On ${label}`] as [number, string])}

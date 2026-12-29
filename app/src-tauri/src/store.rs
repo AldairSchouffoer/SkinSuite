@@ -7,7 +7,7 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use widgetengine_core::wallpaper::Values;
+use widgetengine_core::wallpaper::{Spread, Values};
 use widgetengine_core::Selection;
 
 use crate::scenes::Scene;
@@ -104,6 +104,7 @@ pub struct Store {
     dirty: bool,
     /// Wallpaper Engine monitor -> wallpaper id. `None` holds "every monitor".
     showing: BTreeMap<Option<u32>, String>,
+    spread: Spread,
 }
 
 impl Store {
@@ -116,7 +117,7 @@ impl Store {
             }),
             Err(_) => Saved::default(),
         };
-        Self { path, saved, dirty: false, showing: BTreeMap::new() }
+        Self { path, saved, dirty: false, showing: BTreeMap::new(), spread: Spread::default() }
     }
 
     pub fn settings(&self) -> &Settings {
@@ -146,6 +147,15 @@ impl Store {
         let changed = self.showing != showing;
         self.showing = showing;
         changed
+    }
+
+    /// How the wallpapers are spread over the screens. Returns whether that changed.
+    pub fn set_spread(&mut self, spread: Spread) -> bool {
+        std::mem::replace(&mut self.spread, spread) != spread
+    }
+
+    pub fn spread(&self) -> Spread {
+        self.spread
     }
 
     pub fn scene(&self) -> Option<&OnNow> {
