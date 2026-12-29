@@ -119,6 +119,14 @@ export class Stage {
     }
     for (const [id, node] of this.nodes) if (!live.has(id)) { node.remove(); this.nodes.delete(id); }
     redraw(this.board, this.edit);
+    this.soon(now);
+  }
+
+  // A line of a song doesn't start on the second.
+  soon(now) {
+    clearTimeout(this.sooner);
+    const due = Math.min(...this.widgets.map((w) => WIDGETS[w.type]?.due?.(full(w), this.data, now) ?? Infinity));
+    if (due < 1000) this.sooner = setTimeout(() => this.draw(), Math.max(due, 0) + 10);
   }
 
   // Plain has no background, so white text turns dark on a light part of the wallpaper.

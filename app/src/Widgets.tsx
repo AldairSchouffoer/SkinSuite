@@ -52,6 +52,7 @@ const SAMPLE: LiveData = {
     duration: 200,
     at: 0,
   },
+  lyrics: [[0, null, "The words of your song"], [79, null, "The line that is sung now"], [84, null, "And the ones that come next"]],
 };
 const SAMPLE_CONFIG: Record<string, WidgetConfig> = {
   custom: fromExample(EXAMPLES[3][1]),

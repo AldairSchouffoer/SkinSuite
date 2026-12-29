@@ -1,3 +1,4 @@
+import type { LyricLine } from "../../crates/core/visualizer/lyrics.js";
 import { invoke } from "@tauri-apps/api/core";
 
 // ---------- wallpapers, skins, profiles and undo ----------
@@ -124,6 +125,8 @@ export type LiveData = {
   weatherError?: string | null;
   sys?: unknown;
   media?: Playing | null;
+  /** The lines of the song that plays. Empty while there are none. */
+  lyrics?: LyricLine[];
   games?: Game[];
   sample?: boolean;
 };

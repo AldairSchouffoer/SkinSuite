@@ -1,4 +1,5 @@
 // Keeps weather, PC status and shortcut icons up to date for the widgets on screen.
+import { findLyrics } from "../../crates/core/visualizer/lyrics.js";
 import { api, type LiveData, type Settings, type Shortcut, type Widget } from "./api";
 import { forecast } from "./weather";
 import { readColors } from "./widgets/wall";
@@ -51,7 +52,7 @@ export function startLive(draw: (data: LiveData) => void) {
   let coverTries = 0;
   let asking = false;
   async function refreshMedia() {
-    if (asking || document.hidden || !has(["media"])) return;
+    if (asking || document.hidden || !has(["media", "lyrics"])) return;
     asking = true;
     try {
       const before = track;
@@ -67,6 +68,8 @@ export function startLive(draw: (data: LiveData) => void) {
         if (art.art) URL.revokeObjectURL(art.art);
         art = {};
         coverTries = 0;
+        data.lyrics = [];
+        lyricsOf = "";
       }
       if (cover?.length) {
         const address = URL.createObjectURL(new Blob([new Uint8Array(cover)]));
@@ -77,11 +80,30 @@ export function startLive(draw: (data: LiveData) => void) {
       if (wanted) coverTries++;
       data.media = { ...rest, ...art, at: Date.now() };
       draw(data);
+      void refreshLyrics();
       if (track !== before && !art.art) setTimeout(refreshMedia, 300);
     } catch {
       // Without a player there is nothing to show.
     } finally {
       asking = false;
+    }
+  }
+
+  // Looked up once for a song, and again after a while when that failed.
+  let lyricsOf = "";
+  let lyricsDue = 0;
+  async function refreshLyrics() {
+    const song = data.media;
+    if (!song?.artist || lyricsOf === track || Date.now() < lyricsDue || !has(["lyrics"])) return;
+    const wanted = (lyricsOf = track);
+    try {
+      const lines = await findLyrics(song);
+      if (wanted !== track) return;
+      data.lyrics = lines;
+      draw(data);
+    } catch {
+      if (wanted === track) lyricsOf = "";
+      lyricsDue = Date.now() + MINUTE;
     }
   }
 

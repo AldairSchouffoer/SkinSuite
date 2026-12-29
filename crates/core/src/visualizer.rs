@@ -75,7 +75,8 @@ impl Scene {
         PAGE.replace("{{title}}", self.name)
             .replace("{{scene}}", &self.id())
             .replace("{{shaders}}", &shaders)
-            .replace("{{scripts}}", &SCRIPTS.join("\n"))
+            // The page has one script, so nothing is handed over between files.
+            .replace("{{scripts}}", &SCRIPTS.join("\n").replace("export { findLyrics, sungLine };\n", ""))
     }
 
     fn project(&self) -> Value {
@@ -182,6 +183,7 @@ mod tests {
         for scene in &SCENES {
             let page = scene.page();
             assert!(!page.contains("{{"), "{} has an empty place", scene.name);
+            assert!(!page.contains("\nexport "));
             for (name, _) in SHARED.iter().chain(scene.shaders) {
                 assert!(page.contains(&format!("id=\"{name}\"")));
             }

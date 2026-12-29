@@ -1,5 +1,6 @@
 // Finds the words of a song on LRCLIB (https://lrclib.net), which is free and
 // needs no account. Only the song's title, artist, album and length are sent.
+// The app's own lyrics widget uses this file too.
 const LRCLIB = "https://lrclib.net/api/";
 /** A search result may be this many seconds longer or shorter than the song. */
 const MAX_DRIFT = 30;
@@ -101,3 +102,5 @@ function sungLine(lines, at) {
   const [start, last, words] = lines[index];
   return words && at < (last ?? start + 5) + 3.5 ? index : -1;
 }
+
+export { findLyrics, sungLine };

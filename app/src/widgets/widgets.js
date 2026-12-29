@@ -2,6 +2,7 @@
 // To add one, add an entry here: the gallery, inspector and desktop pick it up on their own.
 
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { LYRICS } from './lyrics.js';
 import { MUSIC, upgradeMusic } from './music.js';
 import { ownHtml, ownUses } from './own.js';
 
@@ -395,6 +396,7 @@ export const WIDGETS = {
   },
 
   media: MUSIC,
+  lyrics: LYRICS,
 
   system: {
     name: 'PC status', group: 'PC', flow: true,

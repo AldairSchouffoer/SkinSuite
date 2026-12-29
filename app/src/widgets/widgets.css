@@ -199,7 +199,7 @@
 .near .lively.poster .art { transform: scale(1.05); }
 
 .song.gone { opacity: .5; }
-.board:not(.edit) .t-media:has(.gone) { opacity: 0 !important; pointer-events: none; }
+.board:not(.edit) :is(.t-media, .t-lyrics):has(.gone) { opacity: 0 !important; pointer-events: none; }
 
 .sticker { font: 7em/1.15 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
 .sticker.edge { filter: drop-shadow(.025em 0 #fff) drop-shadow(-.025em 0 #fff) drop-shadow(0 .025em #fff) drop-shadow(0 -.025em #fff) drop-shadow(0 .04em .05em rgb(0 0 0 / .4)); }
@@ -309,3 +309,13 @@
 .is-high:is(.t-photo, .t-web) > .body { height: 100%; align-content: stretch; }
 .is-high :is(.photo, iframe) { height: 100% !important; min-height: 0; aspect-ratio: auto; }
 .is-high .framed { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+
+/* Lyrics. Each line comes in softly, and the lines around it stay in the back. */
+.t-lyrics:not(.is-wide) { width: 24em; }
+.t-lyrics.style-plain { padding: 0; }
+.verse { display: grid; gap: .5em; text-wrap: balance; overflow-wrap: anywhere; }
+.verse .sung { margin: 0; font-size: 1.9em; line-height: 1.25; font-weight: 600; animation: verse .55s cubic-bezier(.2, .7, .2, 1); }
+.verse .near-line { font-size: 1.35em; line-height: 1.25; opacity: var(--beside); }
+.verse .empty { min-height: 1.25em; }
+@keyframes verse { from { opacity: 0; transform: translateY(.35em); } }
+@media (prefers-reduced-motion: reduce) { .verse .sung { animation: none; } }
