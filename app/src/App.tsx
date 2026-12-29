@@ -14,7 +14,7 @@ import { Maker } from "./Maker";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
-import { isVisualizer, partOf, SpreadChoice } from "./Spread";
+import { isVisualizer, partOf } from "./Spread";
 import { Chips, glide, Hints, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { copyLook, matchWall, setLook } from "./widgets/looks";
@@ -196,13 +196,14 @@ export default function App() {
     if (all.length) void useWallpaper(on, all[(at + 1) % all.length].id);
   };
 
+  useEffect(() => void document.body.classList.toggle("light", !!settings?.light), [settings?.light]);
   const spread = view?.spread ?? "each";
   const setSpread = async (to: Spread, keep = screen) => {
     if (busy) return;
     setToast({ text: "Wallpaper Engine restarts for this. Your wallpaper is back in a few seconds." });
     const both = (view?.screens.length ?? 0) > 2 ? "all screens" : "both screens";
     const done = {
-      each: "Each screen now has its own wallpaper. Pick a screen, then a wallpaper",
+      each: "Each screen now has its own wallpaper. Click a screen, then a wallpaper",
       stretch: `One wallpaper now goes across ${both}`,
       same: `The same wallpaper is now on ${both}`,
     };
@@ -465,7 +466,6 @@ export default function App() {
             <button onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
               Discover
             </button>
-            {settings && <Mute muted={settings.muted} onChange={setMuted} />}
             <button className="plain" data-hint="Save your wallpapers and widgets together, and let them switch by themselves." onClick={() => setDialog("profiles")}>Sets</button>
             <button className="plain" onClick={() => setDialog("help")}>Help</button>
             <button className="plain" onClick={() => setDialog("settings")}>Settings</button>
@@ -473,6 +473,9 @@ export default function App() {
           {view && (
             <Home
               view={view}
+              screen={screen}
+              onScreen={setScreen}
+              onMute={setMuted}
               wallpapers={wallpapers ?? []}
               busy={busy}
               onNext={next}
@@ -505,11 +508,7 @@ export default function App() {
             problem={problem}
             showing={shown}
             busy={busy}
-            screens={screens}
-            screen={screen}
-            onScreen={setScreen}
-            spread={spread}
-            onSpread={(to) => void setSpread(to)}
+            target={screens.length > 1 && spread === "each" ? screens.find(([i]) => i === screen)?.[1] : undefined}
             onUse={trail.includes("editor") ? use : (id) => void useWallpaper(screen, id)}
             onBack={back}
             onMore={discover}
@@ -534,7 +533,6 @@ export default function App() {
       {page === "editor" && (
         <main id="editor">
           <header>
-            <button data-hint="Find new wallpapers." onClick={() => discover("")}>Discover</button>
             {screens.length > 1 && (
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
             )}
@@ -621,7 +619,6 @@ export default function App() {
             ) : side === "wallpaper" ? (
               <>
                 {tabs}
-                <SpreadChoice screens={screens.length} value={spread} busy={!!busy} onPick={(to) => void setSpread(to)} />
                 {adjusted && shown && !draft?.wallpaper ? (
                   <Adjust
                     key={`${screen} ${shown}`}

@@ -28,7 +28,7 @@ export class Stage {
     root.addEventListener('pointerleave', () => this.away());
     const tick = () => {
       this.draw();
-      if (!this.edit && !document.hidden && !document.body.classList.contains('quiet'))
+      if (!this.edit && !document.hidden && !document.body.matches('.quiet, .light'))
         for (const w of this.widgets) WIDGETS[w.type]?.alive?.(this.nodes.get(w.id).firstChild);
       setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
     };
@@ -62,7 +62,11 @@ export class Stage {
     this.draw();
   }
 
-  hear(bands) { hear(this.board, bands); }
+  hear(bands) {
+    // Half as often on a less powerful PC.
+    if (document.body.classList.contains('light') && (this.skip = !this.skip)) return;
+    hear(this.board, bands);
+  }
 
   away() { if (!this.sliding) this.near(null); }
 

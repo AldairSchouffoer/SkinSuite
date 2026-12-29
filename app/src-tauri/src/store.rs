@@ -25,6 +25,8 @@ pub struct Settings {
     pub visible: bool,
     /// Changes in the editor go to the desktop right away.
     pub live: bool,
+    /// Widgets without movement and blur, for a less powerful PC.
+    pub light: bool,
     /// Wallpaper sound is off.
     pub muted: bool,
     /// Screen -> Wallpaper Engine monitor, where the two disagree.
@@ -43,6 +45,7 @@ impl Default for Settings {
             hour12: false,
             visible: true,
             live: true,
+            light: false,
             muted: false,
             screen_map: BTreeMap::new(),
             scenes: Vec::new(),

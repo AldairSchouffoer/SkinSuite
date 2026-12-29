@@ -58,6 +58,7 @@ const show = (view: View) => {
   stage.set(widgets);
   history.open([view.set, own && view.showing[index]].join(), widgets);
   settings = view.settings;
+  document.body.classList.toggle("light", !!settings.light);
   live(settings, stage.widgets);
   drawBar();
 };

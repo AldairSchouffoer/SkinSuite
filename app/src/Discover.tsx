@@ -3,15 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Found, type Item } from "./api";
 import { download, Downloads, useDownloads } from "./Downloads";
 import { find, prepare } from "./finder";
-import { Chips } from "./ui";
 
-const MOODS: [string, string][] = [
-  ["", "Popular now"],
-  ["nature", "Nature"],
-  ["space", "Space"],
-  ["city", "City"],
-  ["cozy", "Cozy"],
-  ["minimal", "Minimal"],
+/** "" is the best for what you look for: what is popular now, or the best match. */
+const SORTS: [string, string][] = [
+  ["month", "Popular this month"],
+  ["year", "Popular this year"],
+  ["subscribers", "Most used ever"],
+  ["new", "Newest"],
+  ["updated", "Recently updated"],
 ];
 
 /** Steam makes a smaller copy of a picture when asked. */
@@ -31,6 +30,7 @@ export function Discover(props: {
 }) {
   const [text, setText] = useState(props.search);
   const [search, setSearch] = useState(props.search);
+  const [sort, setSort] = useState("");
   const [found, setFound] = useState<Found[]>([]);
   const [page, setPage] = useState(0);
   const [state, setState] = useState<"busy" | "more" | "end" | "failed">("busy");
@@ -43,7 +43,7 @@ export function Discover(props: {
     const mine = ++turn.current;
     setState("busy");
     try {
-      const items = await find(words, next);
+      const items = await find(words, next, sort);
       if (mine !== turn.current) return;
       setFound((old) => {
         const before = next === 1 ? [] : old;
@@ -52,7 +52,7 @@ export function Discover(props: {
       if (next === 1) setPicked(items[0] ?? null);
       setPage(next);
       setState(items.length ? "more" : "end");
-      if (items.length) prepare(words, next + 1);
+      if (items.length) prepare(words, next + 1, sort);
     } catch (e) {
       if (mine !== turn.current) return;
       setError(String(e));
@@ -63,7 +63,7 @@ export function Discover(props: {
     setFound([]);
     setPicked(null);
     void load(search, 1);
-  }, [search]);
+  }, [search, sort]);
 
   // More comes by itself a little before you reach the end.
   const end = useRef<HTMLDivElement>(null);
@@ -75,10 +75,11 @@ export function Discover(props: {
     );
     near.observe(end.current!);
     return () => near.disconnect();
-  }, [state, search, page]);
+  }, [state, search, sort, page]);
 
   const go = (words: string) => {
     setText(words);
+    if (sort === "week" && !words.trim()) setSort("");
     if (words.trim() === search) void load(search, 1);
     else setSearch(words.trim());
   };
@@ -112,7 +113,18 @@ export function Discover(props: {
           <button disabled>Widgets, later</button>
         </div>
       </header>
-      <Chips label="Mood" options={MOODS} value={search} onPick={go} />
+      <label className="sort">
+        Sort by
+        <select value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="">{search ? "Best match" : "Popular this week"}</option>
+          {search && <option value="week">Popular this week</option>}
+          {SORTS.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <div className="results">
         <div>

@@ -354,5 +354,7 @@
 @keyframes dance { 0%, 100% { rotate: -7deg; translate: -3% 0; } 25%, 75% { translate: 0 -5%; } 50% { rotate: 7deg; translate: 3% 0; } }
 /* A game or video fills the screen. */
 .quiet .board * { animation-play-state: paused !important; }
+/* For a less powerful PC. */
+.light *, .light ::before, .light ::after { animation: none !important; transition: none !important; backdrop-filter: none !important; }
 @media (prefers-reduced-motion: reduce) { .pet, .pet * { animation: none !important; } }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, asPlaced, type Place, type Profile, type Scene, type View } from "./api";
+import { api, asPlaced, type Effort, type Place, type Profile, type Scene, type View } from "./api";
 import { SceneEditor, whenText } from "./Scenes";
 import { Chips, Dialog, Switch } from "./ui";
 import { searchPlace } from "./weather";
@@ -71,12 +71,91 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
           </div>
         </div>
       )}
+      <Performance light={!!settings.light} onError={props.onError} />
       <p className="note-line">
         Closing the window keeps your widgets on. To quit, use the icon next to the clock.
         {quiet &&
           ` With the window closed, Widgetengine last used ${Math.round(quiet.memory / 1e6)} MB of memory and ${(quiet.cpu * 100).toFixed(1)}% of the processor.`}
       </p>
     </Dialog>
+  );
+}
+
+/** For less powerful PCs. */
+function Performance(props: { light: boolean; onError: (text: string) => void }) {
+  const [now, setNow] = useState<Effort | null>(null);
+  const [next, setNext] = useState<Effort | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.effort().then((e) => (setNow(e), setNext(e)), () => {});
+  }, []);
+  const lighter = (light: boolean) => void api.saveSettings({ light }).catch((e) => props.onError(String(e)));
+  const changed = JSON.stringify(now) !== JSON.stringify(next);
+  return (
+    <section className="performance" aria-label="Performance">
+      <div className="head">
+        <h3>Performance</h3>
+        <button
+          className="outline"
+          data-hint="Chooses the lightest settings below. You can still change them."
+          disabled={busy}
+          onClick={() => {
+            lighter(true);
+            if (next) setNext({ quality: "low", fps: 15, pause: true });
+          }}
+        >
+          Lightest
+        </button>
+      </div>
+      <Switch
+        label="Lighter widgets"
+        hint="No moving parts or blur in widgets and in this window."
+        checked={props.light}
+        onChange={lighter}
+      />
+      {next && (
+        <>
+          <div className="field">
+            <span>Wallpaper quality</span>
+            <Chips
+              label="Wallpaper quality"
+              options={[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]}
+              value={next.quality}
+              onPick={(quality) => setNext({ ...next, quality })}
+            />
+          </div>
+          <div className="field">
+            <span>Wallpaper frames per second</span>
+            <Chips
+              label="Wallpaper frames per second"
+              options={[...new Set([15, 30, 60, now!.fps])].sort((a, b) => a - b).map((n) => [n, `${n}`] as [number, string])}
+              value={next.fps}
+              onPick={(fps) => setNext({ ...next, fps })}
+            />
+          </div>
+          <Switch
+            label="Pause wallpapers while I use another app"
+            checked={next.pause}
+            onChange={(pause) => setNext({ ...next, pause })}
+          />
+          {changed && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                api
+                  .setEffort(next)
+                  .then(() => setNow(next), (e) => props.onError(String(e)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {busy ? "Restarting Wallpaper Engine…" : "Apply and restart Wallpaper Engine"}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -330,7 +409,7 @@ export function HelpDialog(props: { onClose: () => void }) {
   return (
     <Dialog title="Help" onClose={props.onClose}>
       <ol className="help">
-        <li>Click Edit under a screen. Your recent wallpapers are at the bottom, with a button for all. Done takes you back.</li>
+        <li>Click Edit under a screen. "Show recent wallpapers" at the bottom opens your wallpapers. Done takes you back.</li>
         <li>Click a widget on the right to add it. Click it again to remove it.</li>
         <li>
           Discover finds new wallpapers. "Add to my wallpapers" downloads one through Steam, which has

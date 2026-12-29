@@ -5,13 +5,15 @@ use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 
 use super::{close, launch, processes, launch_line, process_running, wait_until};
 use crate::text::{decode, steam_libraries};
-use crate::wallpaper::{read_settings, Setting, Spread, Values, BASIC, COLORS_ON};
+use crate::wallpaper::{
+    read_settings, uses_scheme, Effort, Setting, Spread, Values, BASIC, COLORS_ON, SCHEME,
+};
 use crate::{Adapter, Error, Item, Result};
 
 const NAME: &str = "Wallpaper Engine";
@@ -139,6 +141,12 @@ pub fn settings(id: &str) -> Result<Vec<Setting>> {
         when: None,
     });
     let mut all: Vec<Setting> = basic.chain(read_settings(base.as_ref().unwrap_or(&project))).collect();
+    if all.iter().any(|s| s.name == SCHEME) {
+        let from = project["dependency"].as_str().and_then(|d| install.folder(d)).unwrap_or(dir);
+        if !uses_scheme(&from) {
+            all.retain(|s| s.name != SCHEME);
+        }
+    }
     for setting in &mut all {
         if setting.name.starts_with("wec_") && !colors_on {
             continue;
@@ -160,6 +168,56 @@ pub fn spread() -> Result<Spread> {
 /// Wallpaper Engine has no command for this and only reads it when it starts, so it restarts.
 pub fn set_spread(to: Spread, monitors: &[u32], keep: u32) -> Result<()> {
     running_install()?.respread(to, monitors, |found| found.get(&keep).cloned())
+}
+
+pub fn effort() -> Result<Effort> {
+    Ok(effort_of(&install()?.config()?, &user_name()))
+}
+
+pub fn set_effort(to: &Effort) -> Result<()> {
+    let user = user_name();
+    running_install()?.edit(|config| take_effort(config, &user, to), |config| effort_of(config, &user) == *to)
+}
+
+fn effort_of(config: &Value, user: &str) -> Effort {
+    let own = user_part(config, user).and_then(|p| p.pointer("/general/user"));
+    let own = own.unwrap_or(&Value::Null);
+    Effort {
+        quality: own["preset"].as_str().unwrap_or_default().into(),
+        fps: own["fps"].as_u64().unwrap_or(30) as u32,
+        pause: own["playbackfocus"].as_str().is_some_and(|p| p != "run"),
+    }
+}
+
+fn take_effort(config: &mut Value, user: &str, to: &Effort) -> Result<()> {
+    let now = effort_of(config, user);
+    let part = config
+        .as_object_mut()
+        .and_then(|users| users.iter_mut().find(|(name, _)| name.eq_ignore_ascii_case(user)))
+        .and_then(|(_, p)| p.pointer_mut("/general/user"))
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| Error::msg("Wallpaper Engine has no settings yet"))?;
+    if to.quality != now.quality {
+        // The same as the buttons in Wallpaper Engine's own settings.
+        let (msaa, post, reflection, shadows, soft, ssao) = match to.quality.as_str() {
+            "low" => ("none", "disabled", false, "low", false, "disabled"),
+            "medium" => ("none", "enabled", true, "medium", false, "disabled"),
+            "high" => ("x2", "enabled", true, "high", false, "high"),
+            "ultra" => ("x2", "ultra", true, "ultra", true, "ultra"),
+            _ => return Err(Error::msg("unknown quality")),
+        };
+        let quality = to.quality.as_str();
+        let new = json!({
+            "msaa": msaa, "resolution": "full", "postprocessing": post, "reflection": reflection,
+            "shadows": shadows, "pcss": soft, "ssao": ssao, "volumetrics": quality, "preset": quality,
+        });
+        part.extend(new.as_object().cloned().unwrap_or_default());
+    }
+    part.insert("fps".into(), to.fps.clamp(5, 60).into());
+    if to.pause != now.pause {
+        part.insert("playbackfocus".into(), if to.pause { "pause" } else { "run" }.into());
+    }
+    Ok(())
 }
 
 /// `wallpaperconfig` of a user, where the wallpapers are.
@@ -378,9 +436,21 @@ impl Install {
         pick: impl Fn(&BTreeMap<u32, Value>) -> Option<Value>,
     ) -> Result<()> {
         let user = user_name();
+        self.edit(
+            |config| arrange(config, &user, to, monitors, &pick),
+            |config| spread_of(config, &user) == to,
+        )
+    }
+
+    /// Change the config. Wallpaper Engine only reads it when it starts, so it restarts.
+    fn edit(
+        &self,
+        change: impl Fn(&mut Value) -> Result<()>,
+        done: impl Fn(&Value) -> bool,
+    ) -> Result<()> {
         let path = self.dir.join("config.json");
         // Try it first, so nothing closes when it can't work.
-        arrange(&mut self.config()?, &user, to, monitors, &pick)?;
+        change(&mut self.config()?)?;
         // The same program again: Wallpaper Engine has a 32 and a 64 bit one.
         let exe = processes(&PROCESSES).first().map_or_else(|| self.exe(), |(_, name)| self.dir.join(name));
         let start = || launch(&exe, &["-silent"]);
@@ -390,7 +460,7 @@ impl Install {
         let before = fs::read(&path);
         let write = || -> Result<()> {
             let mut config = self.config()?;
-            arrange(&mut config, &user, to, monitors, &pick)?;
+            change(&mut config)?;
             fs::write(self.dir.join("config.before-widgetengine.json"), before.as_ref().map_err(|e| Error::msg(e.to_string()))?)?;
             replace(&path, &serde_json::to_vec_pretty(&config)?)
         };
@@ -401,7 +471,7 @@ impl Install {
             wait_until("Wallpaper Engine didn't start again", 20, || process_running(&PROCESSES))
         });
         written?;
-        if started.is_ok() && self.spread() == to {
+        if started.is_ok() && self.config().is_ok_and(|c| done(&c)) {
             return Ok(());
         }
         if let Ok(before) = &before {
@@ -587,8 +657,6 @@ impl Adapter for WallpaperEngine {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn config(monitors: Value) -> Value {
@@ -621,6 +689,20 @@ mod tests {
         assert_eq!(known_monitor(&one, Spread::Same, 1), 0);
         assert_eq!(known_monitor(&one, Spread::Each, 1), 1);
         assert_eq!(known_monitor(&two, Spread::Each, 1), 1);
+    }
+
+    #[test]
+    fn changes_how_much_work_it_is() {
+        let mut c = json!({ "Sam": { "general": { "user": { "fps": 30, "preset": "low", "msaa": "none", "playbackfocus": "run", "language": "x" } } } });
+        let mut to = effort_of(&c, "sam");
+        assert_eq!(to, Effort { quality: "low".into(), fps: 30, pause: false });
+        to = Effort { quality: "high".into(), fps: 60, pause: true };
+        take_effort(&mut c, "sam", &to).unwrap();
+        assert_eq!(effort_of(&c, "sam"), to);
+        let own = &c["Sam"]["general"]["user"];
+        assert_eq!((&own["msaa"], &own["playbackfocus"], &own["language"]), (&json!("x2"), &json!("pause"), &json!("x")));
+        to.quality = "odd".into();
+        assert!(take_effort(&mut c, "sam", &to).is_err());
     }
 
     #[test]

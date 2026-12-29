@@ -8,7 +8,6 @@ import { sized } from "./Discover";
 import { isVisualizer, KindTabs, type Kind } from "./Spread";
 
 const KEY = "recent";
-const HIDDEN = "recent-hidden";
 const LENGTH = 16;
 const KEPT = 40;
 const load = (): string[] => {
@@ -68,11 +67,8 @@ export function Recent(props: {
   const [found, setFound] = useState<Found[]>([]);
   // The order stays while you pick, so tiles don't jump away.
   const [recent] = useState(load);
-  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) === "yes");
-  const hide = (on: boolean) => {
-    localStorage.setItem(HIDDEN, on ? "yes" : "no");
-    setHidden(on);
-  };
+  // Out of the way at first, so there is as much room as possible to edit.
+  const [hidden, hide] = useState(true);
   const items = props.items ?? [];
   const own = items.filter((i) => !isVisualizer(i));
   const visualizers = items.filter(isVisualizer);

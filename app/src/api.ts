@@ -64,6 +64,8 @@ export type Settings = {
   /** Changes in the editor go to the desktop right away. */
   live: boolean;
   muted: boolean;
+  /** Widgets without movement and blur. */
+  light?: boolean;
   screenMap: Record<number, number>;
   scenes: Scene[];
   /** Looks of widgets that were saved to use again. */
@@ -90,6 +92,8 @@ export type Screen = {
 /** Screens in the order they stand in, from left to right. */
 export const asPlaced = (screens: Screen[]) => [...screens].sort((a, b) => a.x - b.x || a.y - b.y);
 /** A wallpaper per screen, one across all of them, or the same on all. */
+/** How much work wallpapers may be for the PC. */
+export type Effort = { quality: string; fps: number; pause: boolean };
 export type Spread = "each" | "stretch" | "same";
 export type View = {
   settings: Settings;
@@ -138,6 +142,8 @@ export type LiveData = {
 };
 
 export const api = {
+  effort: () => invoke<Effort>("get_effort"),
+  setEffort: (to: Effort) => invoke<void>("set_effort", { to }),
   /** `screen` is the one whose wallpaper stays when there is one for all. */
   spread: (to: Spread, screen: number) => invoke<void>("spread_wallpapers", { to, screen }),
   state: () => invoke<State>("get_state"),
@@ -174,8 +180,8 @@ export const api = {
   hearSound: (on: boolean) => invoke<void>("hear_sound", { on }),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
-  searchWorkshop: (text: string, page: number) =>
-    invoke<Found[]>("search_workshop", { text, page }),
+  searchWorkshop: (text: string, sort: string, page: number) =>
+    invoke<Found[]>("search_workshop", { text, sort, page }),
   /** Subscribe and wait until it is on this PC. False when it was cancelled. */
   downloadWallpaper: (id: string) => invoke<boolean>("download_wallpaper", { id }),
   cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),

@@ -1,8 +1,8 @@
 // The page with all your wallpapers.
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { Item, Spread } from "./api";
+import type { Item } from "./api";
 import { WallTile } from "./Recent";
-import { isVisualizer, SpreadChoice } from "./Spread";
+import { isVisualizer } from "./Spread";
 import { Chips } from "./ui";
 
 const TYPE_NAMES: Record<string, string> = {
@@ -31,12 +31,8 @@ export const Library = memo(function Library(props: {
   problem: string | null;
   showing?: string;
   busy: string | null;
-  screens: [number, string][];
-  /** The one a wallpaper goes on. */
-  screen: number;
-  onScreen: (screen: number) => void;
-  spread: Spread;
-  onSpread: (to: Spread) => void;
+  /** The screen a wallpaper goes on, when each has its own. */
+  target?: string;
   onUse: (id: string) => void;
   onBack: () => void;
   /** Look for new wallpapers. */
@@ -96,16 +92,7 @@ export const Library = memo(function Library(props: {
       </header>
       <div className="filters">
         <Chips label="Type" options={types} value={type} onPick={setType} />
-        <div className="gap" />
-        <SpreadChoice screens={props.screens.length} value={props.spread} busy={!!props.busy} onPick={props.onSpread} />
-        {props.screens.length > 1 && props.spread === "each" && (
-          <Chips
-            label="Put wallpapers on"
-            options={props.screens.map(([i, label]) => [i, `On ${label}`] as [number, string])}
-            value={props.screen}
-            onPick={props.onScreen}
-          />
-        )}
+        {props.target && <p className="note-line">Wallpapers you pick go on {props.target}</p>}
       </div>
       <div className="walls" ref={grid}>
         {shown.length === 0 && <p className="note-line">{empty}</p>}

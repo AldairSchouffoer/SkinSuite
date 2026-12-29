@@ -28,7 +28,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use widgetengine_core::wallpaper::{self, Setting, Spread, Values};
+use widgetengine_core::wallpaper::{self, Effort, Setting, Spread, Values};
 use widgetengine_core::games::{self, Game};
 use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
 
@@ -407,8 +407,8 @@ async fn open_in_steam(app: AppHandle, id: String) -> Reply<()> {
 }
 
 #[tauri::command]
-async fn search_workshop(text: String, page: u32) -> Reply<Vec<search::Found>> {
-    background(move || search::search(text.trim(), page)).await?
+async fn search_workshop(text: String, sort: String, page: u32) -> Reply<Vec<search::Found>> {
+    background(move || search::search(text.trim(), &sort, page)).await?
 }
 
 /// Subscribe to a wallpaper and wait until Steam has downloaded it. False when it was cancelled.
@@ -521,6 +521,21 @@ async fn apply_wallpaper(app: AppHandle, screen: u32, id: String) -> Reply<Vec<O
     let monitor = app.state::<Shared>().store().monitor(screen);
     let selection = Selection::from([(WALLPAPERS.to_string(), vec![format!("{id}#{monitor}")])]);
     with_engine(&app, move |e| e.apply("Wallpaper", &selection)).await
+}
+
+#[tauri::command]
+async fn get_effort() -> Reply<Effort> {
+    background(wallpaper::effort).await?.map_err(|e| e.to_string())
+}
+
+/// How much work wallpapers may be. Wallpaper Engine restarts for this.
+#[tauri::command]
+async fn set_effort(app: AppHandle, to: Effort) -> Reply<()> {
+    with_engine(&app, move |_| wallpaper::set_effort(&to)).await?;
+    if app.state::<Shared>().store().settings().muted {
+        let _ = background(|| wallpaper::mute(true)).await?;
+    }
+    Ok(())
 }
 
 /// Give each screen its own wallpaper, or one to all of them. `screen` is the one whose wallpaper stays.
@@ -758,6 +773,8 @@ fn main() {
             list_items,
             apply_wallpaper,
             spread_wallpapers,
+            get_effort,
+            set_effort,
             apply,
             restore_original,
             save_profile,

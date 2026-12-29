@@ -23,15 +23,37 @@ pub struct Found {
     tags: Vec<String>,
 }
 
-/// One page of results, best first. Pages count from 1. Without text, what is popular now.
-pub fn search(text: &str, page: u32) -> Result<Vec<Found>, String> {
-    search_at(PAGE, DETAILS, text, page).map_err(|e| {
+/// How to sort: Steam's name for it, and over how many days.
+fn order(sort: &str, text: &str) -> (&'static str, &'static str) {
+    match sort {
+        "week" => ("trend", "7"),
+        "month" => ("trend", "30"),
+        "year" => ("trend", "365"),
+        "new" => ("mostrecent", ""),
+        "updated" => ("lastupdated", ""),
+        "subscribers" => ("totaluniquesubscribers", ""),
+        _ if text.is_empty() => ("trend", "7"),
+        _ => ("textsearch", ""),
+    }
+}
+
+/// One page of results. Pages count from 1. With another or no `sort`, the best matches come
+/// first, or what is popular now when there is no text.
+pub fn search(text: &str, sort: &str, page: u32) -> Result<Vec<Found>, String> {
+    search_at(PAGE, DETAILS, text, sort, page).map_err(|e| {
         eprintln!("workshop search: {e}");
         "Steam's Workshop can't be reached right now. Try again in a moment.".into()
     })
 }
 
-fn search_at(page_url: &str, details_url: &str, text: &str, page: u32) -> Result<Vec<Found>, ureq::Error> {
+fn search_at(
+    page_url: &str,
+    details_url: &str,
+    text: &str,
+    sort: &str,
+    page: u32,
+) -> Result<Vec<Found>, ureq::Error> {
+    let (by, days) = order(sort, text);
     // Kept, so a next search can use the connection that is already open.
     static AGENT: LazyLock<Agent> = LazyLock::new(|| {
         let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).build();
@@ -43,7 +65,8 @@ fn search_at(page_url: &str, details_url: &str, text: &str, page: u32) -> Result
         .get(page_url)
         .query("appid", APP.to_string())
         .query("section", "readytouseitems")
-        .query("browsesort", if text.is_empty() { "trend" } else { "textsearch" })
+        .query("browsesort", by)
+        .query("days", days)
         .query("searchtext", text)
         .query("excludedtags[]", "Mature")
         .query("excludedtags[]", "Questionable")
@@ -146,9 +169,10 @@ mod tests {
                 request
             })
         });
-        let found = search_at(&address, &address, "blue whale", 2).unwrap();
+        let found = search_at(&address, &address, "blue whale", "year", 2).unwrap();
         let [page, details] = asked.join().unwrap();
         assert!(page.contains("searchtext=blue%20whale") && page.contains("p=2"), "{page}");
+        assert!(page.contains("browsesort=trend&days=365"), "{page}");
         assert!(details.contains("itemcount=2") && details.contains("=22"), "{details}");
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].title.as_str(), found[0].about.as_str()), ("Whale", "Big whale"));

@@ -1,10 +1,10 @@
 // The first page: what is on each screen now, and your wallpapers to switch to.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { asPlaced, type Item, type Spread, type View } from "./api";
 import { SmallPreview } from "./Preview";
 import { recentFirst, WallTile } from "./Recent";
 import { isVisualizer, KindTabs, partOf, SpreadChoice, type Kind } from "./Spread";
-import { Chips } from "./ui";
+import { Mute } from "./ui";
 
 /** How many wallpapers each part shows. */
 const RECENT = 6;
@@ -13,6 +13,10 @@ const count = (n: number) => (n === 1 ? "1 widget" : `${n || "no"} widgets`);
 
 export function Home(props: {
   view: View;
+  /** The one a wallpaper goes on. */
+  screen: number;
+  onScreen: (screen: number) => void;
+  onMute: (on: boolean) => void;
   /** Newest first. */
   wallpapers: Item[];
   busy: string | null;
@@ -24,9 +28,10 @@ export function Home(props: {
 }) {
   const { view, wallpapers, busy } = props;
   const { settings, screens } = view;
-  const [picked, setPicked] = useState(0);
   const placed = asPlaced(screens);
-  const target = screens[picked] ? picked : 0;
+  const target = props.screen;
+  // Which screen a wallpaper goes on only matters when each has its own.
+  const choose = screens.length > 1 && view.spread === "each";
   const [kind, setKind] = useState<Kind>("walls");
   const find = (id?: string) => wallpapers.find((w) => w.id === id);
   const own = useMemo(() => wallpapers.filter((w) => !isVisualizer(w)), [wallpapers]);
@@ -49,24 +54,42 @@ export function Home(props: {
 
   return (
     <div id="home">
-      <SpreadChoice screens={screens.length} value={view.spread} busy={!!busy} onPick={(to) => props.onSpread(to, target)} />
+      <div className="top">
+        <SpreadChoice screens={screens.length} value={view.spread} busy={!!busy} onPick={(to) => props.onSpread(to, target)} />
+        {screens.length > 1 && <i />}
+        <Mute muted={settings.muted} onChange={props.onMute} />
+      </div>
       <div id="screens">
         {placed.map((s) => {
           const wallpaper = find(view.showing[s.index]);
           const { widgets } = view.layouts[s.index] ?? { widgets: [] };
           return (
             <section key={s.index} aria-label={s.label}>
-              <SmallPreview
+              <div
+                className="pick"
+                {...(choose && {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-pressed": s.index === target,
+                  "aria-label": `Put wallpapers on ${s.label}`,
+                  "data-hint": "Click a screen, and the next wallpaper you pick goes there.",
+                  onClick: () => props.onScreen(s.index),
+                  onKeyDown: (e: KeyboardEvent) => e.key === "Enter" && props.onScreen(s.index),
+                })}
+              >
+                <SmallPreview
                 screen={s}
                 part={view.spread === "stretch" ? partOf(s, screens) : undefined}
                 image={wallpaper?.preview ?? null}
                 widgets={settings.visible ? widgets : []}
-              />
+                />
+              </div>
               <div className="under">
                 <div>
                   <h2>{wallpaper?.title ?? "No wallpaper picked yet"}</h2>
                   <p>
                     {s.label}, {settings.visible ? count(widgets.length) : "widgets hidden"}
+                    {choose && s.index === target && ". Wallpapers you pick go here"}
                   </p>
                 </div>
                 <button
@@ -100,14 +123,6 @@ export function Home(props: {
               <h2>Recent wallpapers</h2>
             )}
             <div className="gap" />
-            {screens.length > 1 && view.spread === "each" && (
-              <Chips
-                label="Put wallpapers on"
-                options={placed.map((s) => [s.index, `On ${s.label}`] as [number, string])}
-                value={target}
-                onPick={setPicked}
-              />
-            )}
             <button className="outline" onClick={props.onAll}>
               All {own.length} wallpapers
             </button>
