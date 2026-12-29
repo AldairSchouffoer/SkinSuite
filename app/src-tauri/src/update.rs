@@ -74,7 +74,7 @@ pub fn wait_for_old() {
 
 /// A game or presentation fills the screen, and a window opening would get in its way.
 #[cfg(windows)]
-fn busy() -> bool {
+pub fn busy() -> bool {
     use windows::Win32::UI::Shell::{
         SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
     };
@@ -84,7 +84,7 @@ fn busy() -> bool {
 }
 
 #[cfg(not(windows))]
-fn busy() -> bool {
+pub fn busy() -> bool {
     false
 }
 

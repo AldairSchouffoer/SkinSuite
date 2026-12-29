@@ -7,6 +7,7 @@ mod overlays;
 mod scenes;
 mod search;
 mod sets;
+mod sound;
 mod store;
 mod subscribe;
 mod system;
@@ -316,6 +317,17 @@ async fn playing(cover: bool) -> Reply<Option<media::Playing>> {
 #[tauri::command]
 async fn press_player(button: String) -> Reply<()> {
     background(move || media::press(&button)).await
+}
+
+#[tauri::command]
+async fn slide_player(what: String, to: f64) -> Reply<()> {
+    background(move || media::slide(&what, to)).await
+}
+
+/// A window with a visualizer says when it wants the sound, and when it doesn't any more.
+#[tauri::command]
+fn hear_sound(app: AppHandle, window: WebviewWindow, on: bool) {
+    sound::listen(&app, window.label().into(), on);
 }
 
 #[derive(Serialize)]
@@ -637,6 +649,7 @@ fn main() {
         .manage(Downloads::default())
         .manage(Measured::default())
         .manage(update::Hold::default())
+        .manage(sound::Listeners::default())
         .setup(move |app| {
             for photo in &photos {
                 let _ = app.asset_protocol_scope().allow_file(photo);
@@ -686,6 +699,8 @@ fn main() {
             list_fonts,
             playing,
             press_player,
+            slide_player,
+            hear_sound,
             pick_shortcuts,
             launch,
             steam_games,

@@ -238,10 +238,10 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 #map select { width: 160px; }
 .actions { display: flex; justify-content: flex-end; }
 .help { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-.keys { margin: 0; display: grid; gap: 6px; }
-.keys div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
-.keys dt { font-weight: 600; }
-.keys dd { margin: 0; color: var(--muted); }
+dl.keys { margin: 0; display: grid; gap: 6px; }
+dl.keys div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; }
+dl.keys dt { font-weight: 600; }
+dl.keys dd { margin: 0; color: var(--muted); }
 #toast { position: fixed; inset: auto auto 24px 50%; margin: 0; border: 0; transform: translateX(-50%); align-items: center; gap: 14px; max-width: 560px; padding: 11px 16px; border-radius: var(--radius); background: var(--text); color: var(--bg); }
 #toast:popover-open { display: flex; }
 #toast button { min-height: 0; padding: 0; background: none; border: 0; font-weight: 700; text-decoration: underline; }

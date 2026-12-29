@@ -2,6 +2,7 @@
 // To add one, add an entry here: the gallery, inspector and desktop pick it up on their own.
 
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { MUSIC, upgradeMusic } from './music.js';
 import { ownHtml, ownUses } from './own.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -127,7 +128,6 @@ const PLAY = icon('<path d="M7 4.500v15l12-7.500z"/>');
 const PAUSE = icon('<path d="M6.500 5h4v14h-4zM13.500 5h4v14h-4z"/>');
 const NEXT = icon('<path d="M5 5v14l10-7zM16 5h3v14h-3z"/>');
 const PREVIOUS = icon('<path d="M19 5v14L9 12zM5 5h3v14H5z"/>');
-const NOTE = icon('<path d="M9 4v10.600A3.500 3.500 0 1 0 11 18V8h6V4z"/>');
 const RESET = icon('<path d="M12 5V1.500L6.500 6 12 10.500V7a5.500 5.500 0 1 1-5.500 5.500h-2A7.500 7.500 0 1 0 12 5z"/>');
 
 export const KEYS = { play: PLAY, pause: PAUSE, next: NEXT, previous: PREVIOUS };
@@ -394,27 +394,7 @@ export const WIDGETS = {
     }),
   },
 
-  media: {
-    name: 'Music', group: 'Music', flow: true,
-    defaults: { layout: 'wide', cover: true, keys: true, line: true, tint: false, panel: 'dark' },
-    fields: [
-      { key: 'layout', label: 'Layout', type: 'choice', options: [['wide', 'Wide'], ['tall', 'Big cover'], ['slim', 'One line']] },
-      { key: 'cover', label: 'Show cover', type: 'toggle' },
-      { key: 'keys', label: 'Show buttons', type: 'toggle' },
-      { key: 'line', label: 'Show progress', type: 'toggle', when: (c) => c.layout !== 'slim' },
-      { key: 'tint', label: 'Background from the cover', type: 'toggle' },
-    ],
-    back: (c, d) => (c.tint && d.media?.tint) || null,
-    html(c, d, now) {
-      const p = d.media;
-      if (!p) return '<div class="w-empty">Play something in Spotify or another player</div>';
-      const at = p.duration ? Math.min(p.duration, p.position + (p.playing ? Math.max(0, now - p.at) / 1000 : 0)) : 0;
-      const cover = c.cover ? (p.art ? `<img src="${esc(p.art)}" alt="">` : `<i class="no-cover">${NOTE}</i>`) : '';
-      const keys = c.keys ? `<div class="keys"><button data-act="previous" aria-label="Previous">${PREVIOUS}</button><button data-act="toggle" aria-label="${p.playing ? 'Pause' : 'Play'}">${p.playing ? PAUSE : PLAY}</button><button data-act="next" aria-label="Next">${NEXT}</button></div>` : '';
-      const line = c.line && p.duration && c.layout !== 'slim' ? `<div class="song-line"><small class="soft">${clip(at)}</small><div class="track"><i style="width:${((at / p.duration) * 100).toFixed(1)}%"></i></div><small class="soft">${clip(p.duration)}</small></div>` : '';
-      return `<div class="song ${['tall', 'slim'].includes(c.layout) ? c.layout : ''}">${cover}<div class="song-side"><div class="song-name"><b>${esc(p.title)}</b><span class="soft">${esc(p.artist)}</span></div>${line}${keys}</div></div>`;
-    },
-  },
+  media: MUSIC,
 
   system: {
     name: 'PC status', group: 'PC', flow: true,
@@ -581,6 +561,7 @@ export const uses = (w) => (w.type === 'custom' ? ownUses(w.cfg) : [w.type]);
 /** Bring a widget from an older version up to date. */
 export function upgrade(w) {
   const c = w.cfg;
+  if (w.type === 'media') upgradeMusic(c);
   if (w.type === 'analog' && 'numbers' in c) {
     if (c.numbers) c.face ??= 'numbers';
     delete c.numbers;

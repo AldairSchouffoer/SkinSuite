@@ -8,7 +8,7 @@ type Options = {
   /** Quick changes with the same `group` belong together, like holding an arrow key. */
   onChange?: (widgets: Widget[], group?: string) => void;
   onSelect?: (id: string | null) => void;
-  onCommand?: (name: "launch" | "remove" | "press", target: string) => void;
+  onCommand?: (name: "launch" | "remove" | "press" | "volume" | "seek", target: string) => void;
 };
 
 export class Stage {
@@ -32,6 +32,10 @@ export class Stage {
   set(widgets: Widget[]): void;
   setWall(wall: Wall | null): void;
   setData(data: LiveData): void;
+  /** How loud it is now from low to high notes, for visualizers. */
+  hear(bands: number[]): void;
+  /** The pointer left the window. */
+  away(): void;
   select(id: string | null): void;
   order(front: boolean): void;
   align(x: number | null, y: number | null): void;

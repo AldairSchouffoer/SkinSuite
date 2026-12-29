@@ -105,9 +105,14 @@ export type Playing = {
   position: number;
   duration: number;
   at: number;
-  /** Address of the cover, and a dark colour from it. */
+  /** From 0 to 1, when Windows knows it. */
+  volume?: number | null;
+  /** The program that plays, such as Spotify. */
+  player?: string;
+  /** Address of the cover, with a dark and a bright colour from it. */
   art?: string;
   tint?: string;
+  bright?: string;
 };
 /** What widgets draw besides their own settings. */
 export type LiveData = {
@@ -150,6 +155,10 @@ export const api = {
   playing: (cover: boolean) =>
     invoke<(Omit<Playing, "at"> & { cover: number[] | null }) | null>("playing", { cover }),
   pressPlayer: (button: string) => invoke<void>("press_player", { button }),
+  /** Both from 0 to 1. */
+  slidePlayer: (what: "volume" | "seek", to: number) => invoke<void>("slide_player", { what, to }),
+  /** Ask for "sound" events in this window, or stop them. */
+  hearSound: (on: boolean) => invoke<void>("hear_sound", { on }),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
   searchWorkshop: (text: string, page: number) =>

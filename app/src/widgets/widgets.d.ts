@@ -32,6 +32,8 @@ export type WidgetKind = {
   flow?: boolean;
   /** A background that comes from what the widget shows. */
   back?(config: WidgetConfig, data: LiveData): string | null;
+  /** An accent color that comes from what the widget shows. */
+  accent?(config: WidgetConfig, data: LiveData): string | null;
   /** Handles a button on the widget by changing its settings. */
   act?(config: WidgetConfig, what: string, now: Date): void;
   html(config: WidgetConfig, data: LiveData, now: Date): string;

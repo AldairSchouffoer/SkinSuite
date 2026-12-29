@@ -242,6 +242,10 @@ fn follow_cursor(app: &AppHandle) {
             overlays.clickable = None;
             return;
         }
+        // Dragging a slider goes on outside the widget.
+        if overlays.clickable.is_some() && desktop::pressed() {
+            return;
+        }
         let Ok(cursor) = cursor else { return };
         let over = overlays.screens.iter().find(|s| {
             let x = (cursor.x - s.position.x as f64) / s.scale;
@@ -257,6 +261,10 @@ fn follow_cursor(app: &AppHandle) {
         for (index, through) in [(before, true), (now, false)] {
             if let Some(win) = index.and_then(|i| window(app, i)) {
                 let _ = win.set_ignore_cursor_events(through);
+                if through {
+                    // The window doesn't notice by itself that the pointer left.
+                    let _ = win.emit_to(win.label(), "away", ());
+                }
                 desktop::unlist(&win);
             }
         }
@@ -296,6 +304,7 @@ mod desktop {
     use windows::core::w;
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GetClassNameW, GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic,
         IsWindowVisible, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE,
@@ -342,6 +351,12 @@ mod desktop {
         None
     }
 
+    /// Whether the left mouse button is down.
+    pub fn pressed() -> bool {
+        // SAFETY: only asks.
+        unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) < 0 }
+    }
+
     /// Keep a window out of Alt+Tab and Task View. Tauri sets the window styles
     /// again when it changes what a window does with clicks, so repeat this then.
     pub fn unlist(win: &WebviewWindow) {
@@ -383,6 +398,9 @@ mod desktop {
         let _ = win.set_always_on_bottom(true);
     }
     pub fn unlist(_: &tauri::WebviewWindow) {}
+    pub fn pressed() -> bool {
+        false
+    }
     pub fn handle(_: &tauri::WebviewWindow) -> Option<isize> {
         None
     }

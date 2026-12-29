@@ -1,4 +1,5 @@
 import { lookOf } from './looks';
+import { hear, redraw } from './viz.js';
 import { familyOf, full, isColor, LOOK, upgrade, WIDGETS } from './widgets.js';
 
 // Draws a list of widgets over a screen. The desktop and the preview in the main window share this code,
@@ -20,7 +21,11 @@ export class Stage {
     this.resize(width, height, 1);
     this.setEdit(edit);
     this.board.addEventListener('pointerdown', (e) => this.edit && this.grab(e));
+    this.board.addEventListener('pointerdown', (e) => !this.edit && this.slide(e));
     this.board.addEventListener('click', (e) => !this.edit && this.press(e));
+    // `:hover` stays on when Windows gives the pointer to the desktop, so this keeps track itself.
+    root.addEventListener('pointermove', (e) => !this.sliding && this.near(e.target.closest?.('.widget')?.dataset.id ?? null));
+    root.addEventListener('pointerleave', () => this.away());
     const tick = () => {
       this.draw();
       setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
@@ -48,7 +53,22 @@ export class Stage {
     this.draw();
   }
 
-  setData(data) { this.data = data; this.draw(); }
+  setData(data) {
+    // While someone drags a slider, it shows where they are.
+    if (this.sliding && data.media) Object.assign(data.media, this.sliding);
+    this.data = data;
+    this.draw();
+  }
+
+  hear(bands) { hear(this.board, bands); }
+
+  away() { if (!this.sliding) this.near(null); }
+
+  near(id) {
+    if (this.over === id) return;
+    this.over = id;
+    for (const [k, n] of this.nodes) n.classList.toggle('near', k === id);
+  }
 
   // The wallpaper behind the widgets, from wall.ts, or null if it isn't known.
   setWall(wall) {
@@ -81,6 +101,7 @@ export class Stage {
         this.board.append(node);
       }
       styleWidget(node, w, this.height, this.data, this.wall);
+      node.classList.toggle('near', w.id === this.over);
       node.style.zIndex = layer;
       node.classList.toggle('selected', w.id === this.selected);
       fill(node.firstChild, w, this.data, now);
@@ -97,6 +118,7 @@ export class Stage {
       this.ink(node, w);
     }
     for (const [id, node] of this.nodes) if (!live.has(id)) { node.remove(); this.nodes.delete(id); }
+    redraw(this.board, this.edit);
   }
 
   // Plain has no background, so white text turns dark on a light part of the wallpaper.
@@ -211,6 +233,32 @@ export class Stage {
     this.onChange?.(this.widgets);
   }
 
+  // Drags the volume or the place in the song.
+  slide(e) {
+    const bar = e.target.closest('[data-slide]');
+    const media = this.data.media;
+    if (!bar || !media) return;
+    const what = bar.dataset.slide;
+    const to = (ev) => {
+      const { left, width } = bar.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (ev.clientX - left) / width));
+    };
+    const show = (ev) => {
+      this.sliding = what === 'volume' ? { volume: to(ev) } : { position: to(ev) * media.duration, at: Date.now() };
+      Object.assign(this.data.media ?? {}, this.sliding);
+      this.draw();
+      if (what === 'volume') this.onCommand?.('volume', String(to(ev)));
+    };
+    bar.setPointerCapture(e.pointerId);
+    show(e);
+    bar.addEventListener('pointermove', show);
+    bar.addEventListener('lostpointercapture', (ev) => {
+      bar.removeEventListener('pointermove', show);
+      if (what === 'seek') this.onCommand?.('seek', String(to(ev)));
+      this.sliding = null;
+    }, { once: true });
+  }
+
   press(e) {
     const hit = e.target.closest('[data-tick],[data-launch],[data-act]');
     const w = hit && this.widgets.find((x) => x.id === hit.closest('.widget').dataset.id);
@@ -249,7 +297,7 @@ const see = (color, percent) => `${color}${Math.round(Math.min(100, Math.max(0, 
 export function styleWidget(node, w, screenHeight, data, wall) {
   const c = w.cfg;
   const look = lookOf(c);
-  const accent = (c.follow && wall?.bright) || (isColor(c.accent) ? c.accent : LOOK.accent);
+  const accent = WIDGETS[w.type].accent?.(c, data ?? {}) || (c.follow && wall?.bright) || (isColor(c.accent) ? c.accent : LOOK.accent);
   // Set here over what the style does. Left out, the style decides.
   const own = ['weight', 'spacing'].filter((k) => c[k] !== undefined).concat(['italic', 'caps'].filter((k) => c[k]));
   node.className = `widget t-${w.type} style-${look.id}${look.id === 'plain' ? ' panel-none' : ''}${own.map((k) => ` own-${k}`).join('')}`;
@@ -332,6 +380,7 @@ function sync(old, next) {
     }
     for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
     for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-    sync(a, b);
+    // A visualizer keeps what is drawn in it.
+    if (!a.hasAttribute('data-viz')) sync(a, b);
   });
 }

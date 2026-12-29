@@ -1,7 +1,10 @@
 // A screen with its wallpaper and widgets, drawn by the same code as the desktop.
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LiveData, Screen, Widget } from "./api";
+import { hearWhenSeen } from "./live";
 import { Stage } from "./widgets/stage.js";
 import { readWall } from "./widgets/wall";
 
@@ -25,6 +28,12 @@ function smallStage(index: number) {
   }
   return it;
 }
+
+// Visualizers also move in the editor.
+void listen<number[]>("sound", (e) => editor.stage.hear(e.payload), {
+  target: getCurrentWebviewWindow().label,
+});
+setInterval(() => hearWhenSeen(editor.root.isConnected ? editor.root : new DocumentFragment()), 500);
 
 /** What widgets showed last. */
 export const liveData = (): LiveData => latest ?? { settings: {}, icons: {} };

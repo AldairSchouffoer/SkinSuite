@@ -47,7 +47,7 @@ export function startLive(draw: (data: LiveData) => void) {
 
   // The cover only changes with the track, so it is asked for once.
   let track = "";
-  let art: { art?: string; tint?: string } = {};
+  let art: { art?: string; tint?: string; bright?: string } = {};
   let coverTries = 0;
   let asking = false;
   async function refreshMedia() {
@@ -71,7 +71,7 @@ export function startLive(draw: (data: LiveData) => void) {
       if (cover?.length) {
         const address = URL.createObjectURL(new Blob([new Uint8Array(cover)]));
         const colors = await readColors(address).catch(() => null);
-        if (colors) art = { art: address, tint: colors.tint };
+        if (colors) art = { art: address, tint: colors.tint, bright: colors.bright };
         else URL.revokeObjectURL(address);
       }
       if (wanted) coverTries++;
@@ -118,6 +118,23 @@ export function startLive(draw: (data: LiveData) => void) {
     await api.pressPlayer(button).catch(() => {});
     setTimeout(refreshMedia, 250);
   };
+  /** Set the volume or the place in the song, from 0 to 1. */
+  let loud: number | null = null;
+  const slide = async (what: "volume" | "seek", to: number) => {
+    if (what === "seek") {
+      await api.slidePlayer(what, to).catch(() => {});
+      return void setTimeout(refreshMedia, 400);
+    }
+    // One at a time while dragging, and always the last one.
+    const busy = loud !== null;
+    loud = to;
+    if (busy) return;
+    for (let sent = -1; sent !== loud; ) {
+      sent = loud;
+      await api.slidePlayer(what, sent).catch(() => {});
+    }
+    loud = null;
+  };
   const update = (settings: Settings, shown: Widget[]) => {
     const firstSystem = !data.sys;
     data.settings = settings;
@@ -129,5 +146,12 @@ export function startLive(draw: (data: LiveData) => void) {
     if (firstSystem) void refreshSystem();
     if (!data.media) void refreshMedia();
   };
-  return { update, press };
+  return { update, press, slide };
+}
+
+let hearing = false;
+/** Ask for the sound only while a visualizer in `root` needs it. */
+export function hearWhenSeen(root: ParentNode) {
+  const on = !document.hidden && !!root.querySelector("[data-viz][data-on]");
+  if (on !== hearing) void api.hearSound((hearing = on)).catch(() => {});
 }

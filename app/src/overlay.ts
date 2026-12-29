@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { api, type Item, type Settings, type View, type Widget } from "./api";
 import { History } from "./history";
-import { startLive } from "./live";
+import { hearWhenSeen, startLive } from "./live";
 import { LOOKS, lookOf, setLook, SWATCH } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
 import { Stage } from "./widgets/stage.js";
@@ -32,9 +32,10 @@ const stage = new Stage($("stage"), {
     if (name === "launch") void api.launch(arg);
     if (name === "remove") remove(arg);
     if (name === "press") void press(arg);
+    if (name === "volume" || name === "seek") void slide(name, Number(arg));
   },
 });
-const { update: live, press } = startLive((data) => stage.setData(data));
+const { update: live, press, slide } = startLive((data) => stage.setData(data));
 
 // The colours of the wallpaper, for styles that follow it.
 let wallpapers: Item[] = [];
@@ -135,6 +136,8 @@ function drawBar() {
 }
 
 await listen<View>("view", (e) => show(e.payload), target);
+await listen<number[]>("sound", (e) => stage.hear(e.payload), target);
+await listen("away", () => stage.away(), target);
 await listen<string>(
   "mode",
   (e) => {
@@ -150,11 +153,12 @@ show(await api.view());
 
 addEventListener("resize", () => stage.resize(innerWidth, innerHeight, 1));
 
-// Clicks pass through to the desktop icons, except on tasks and shortcuts.
+// Clicks pass through to the desktop icons, except on tasks, shortcuts and the music widget.
 // The Rust side watches the pointer, so it needs to know where those are.
 let sent = "[]";
 setInterval(() => {
-  const spots = [...document.querySelectorAll("[data-tick],[data-launch],[data-act]")].map((node) => {
+  hearWhenSeen(document);
+  const spots = [...document.querySelectorAll("[data-tick],[data-launch],[data-act],.widget:has([data-hover])")].map((node) => {
     const { left, top, right, bottom } = node.getBoundingClientRect();
     return [left, top, right, bottom];
   });
