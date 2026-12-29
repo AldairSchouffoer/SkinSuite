@@ -1,5 +1,5 @@
 import { lookOf } from './looks';
-import { FONTS, LOOK, WIDGETS } from './widgets.js';
+import { familyOf, full, LOOK, upgrade, WIDGETS } from './widgets.js';
 
 // Draws a list of widgets over a screen. The desktop and the preview in the main window share this code,
 // so what you arrange is exactly what you get.
@@ -42,6 +42,7 @@ export class Stage {
   }
 
   set(widgets) {
+    widgets.forEach((w) => WIDGETS[w.type] && upgrade(w));
     this.widgets = widgets;
     if (!widgets.some((w) => w.id === this.selected)) this.select(null);
     this.draw();
@@ -67,7 +68,7 @@ export class Stage {
   draw() {
     const now = new Date();
     const live = new Set();
-    for (const w of this.widgets) {
+    for (const [layer, w] of this.widgets.entries()) {
       const kind = WIDGETS[w.type];
       if (!kind) continue;
       live.add(w.id);
@@ -79,11 +80,17 @@ export class Stage {
         this.nodes.set(w.id, node);
         this.board.append(node);
       }
-      styleWidget(node, w, this.height);
+      styleWidget(node, w, this.height, this.data, this.wall);
+      node.style.zIndex = layer;
       node.classList.toggle('selected', w.id === this.selected);
       fill(node.firstChild, w, this.data, now);
       // Content can grow after it loads, so keep all of it on the screen.
-      const keep = (at, size, total) => Math.max(0, Math.min(at, total - size));
+      // One that grew past the edge gets the usual margin; one placed at the edge stays there.
+      const margin = this.height * 0.04;
+      const keep = (at, size, total) => {
+        const over = at + size - total;
+        return Math.max(0, over > margin / 2 ? total - size - margin : Math.min(at, total - size));
+      };
       node.style.left = `${keep(w.x * this.width, node.offsetWidth, this.width)}px`;
       node.style.top = `${keep(w.y * this.height, node.offsetHeight, this.height)}px`;
       this.ink(node, w);
@@ -93,7 +100,7 @@ export class Stage {
 
   // Plain has no background, so white text turns dark on a light part of the wallpaper.
   ink(node, w) {
-    if (lookOf(w.cfg).id !== 'plain' || w.cfg.color !== LOOK.color) return;
+    if (lookOf(w.cfg).id !== 'plain' || w.cfg.color !== LOOK.color || w.cfg.back === 'color') return;
     const x = (node.offsetLeft + node.offsetWidth / 2) / this.width;
     const y = (node.offsetTop + node.offsetHeight / 2) / this.height;
     if (!this.wall?.isLight(x, y)) return;
@@ -181,11 +188,30 @@ export class Stage {
     this.onChange?.(this.widgets);
   }
 
+  // Puts the selected widget in front of the others, or behind them.
+  order(front) {
+    const w = this.widgets.find((o) => o.id === this.selected);
+    if (!w) return;
+    const others = this.widgets.filter((o) => o !== w);
+    this.widgets = front ? [...others, w] : [w, ...others];
+    this.draw();
+    this.onChange?.(this.widgets);
+  }
+
   press(e) {
-    const hit = e.target.closest('[data-tick],[data-launch]');
+    const hit = e.target.closest('[data-tick],[data-launch],[data-act]');
     const w = hit && this.widgets.find((x) => x.id === hit.closest('.widget').dataset.id);
     if (!w) return;
     if (hit.dataset.launch) return this.onCommand?.('launch', hit.dataset.launch);
+    if (hit.dataset.act) {
+      const { act } = WIDGETS[w.type];
+      if (!act) return this.onCommand?.('press', hit.dataset.act);
+      const cfg = full(w);
+      act(cfg, hit.dataset.act, new Date());
+      Object.assign(w.cfg, cfg);
+      this.draw();
+      return this.onChange?.(this.widgets);
+    }
     const task = w.cfg.items[hit.dataset.tick];
     if (!task) return;
     task.done = !task.done;
@@ -205,19 +231,66 @@ export class Stage {
   }
 }
 
-export function styleWidget(node, w, screenHeight) {
+const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
+const see = (color, percent) => `${color}${Math.round(Math.min(100, Math.max(0, percent)) * 2.55).toString(16).padStart(2, '0')}`;
+
+export function styleWidget(node, w, screenHeight, data, wall) {
   const c = w.cfg;
   const look = lookOf(c);
-  node.className = `widget t-${w.type} style-${look.id}${look.id === 'plain' ? ' panel-none' : ''}`;
-  node.style.setProperty('--accent', /^#[0-9a-f]{6}$/i.test(c.accent) ? c.accent : LOOK.accent);
-  node.style.color = /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : LOOK.color;
-  node.style.fontFamily = `"${(FONTS[c.font] || FONTS.outfit)[0]}", "Segoe UI", sans-serif`;
-  node.style.opacity = c.opacity / 100;
+  const accent = (c.follow && wall?.bright) || (isColor(c.accent) ? c.accent : LOOK.accent);
+  // Set here over what the style does. Left out, the style decides.
+  const own = ['weight', 'spacing'].filter((k) => c[k] !== undefined).concat(['italic', 'caps'].filter((k) => c[k]));
+  node.className = `widget t-${w.type} style-${look.id}${look.id === 'plain' ? ' panel-none' : ''}${own.map((k) => ` own-${k}`).join('')}`;
+  const { style } = node;
+  style.setProperty('--accent', accent);
+  style.setProperty('--weight', c.weight ?? '');
+  style.setProperty('--spacing', c.spacing === undefined ? '' : `${c.spacing / 100}em`);
+  style.color = isColor(c.color) ? c.color : LOOK.color;
+  style.fontFamily = `"${familyOf(c.font)}", "Segoe UI", sans-serif`;
+  style.opacity = c.opacity / 100;
+  style.rotate = c.turn ? `${c.turn}deg` : '';
+
+  const from = data && WIDGETS[w.type].back?.(c, data);
+  const back = from || (c.back === 'color' && see(isColor(c.backColor) ? c.backColor : '#1b1c1f', c.backSee ?? 100));
+  style.background = back || (c.back === 'none' ? 'none' : '');
+  style.backdropFilter = back || c.back === 'none' ? 'none' : '';
+  style.boxShadow = c.back === 'none' ? 'none' : '';
+  // A background needs some room around the text.
+  style.padding = c.pad !== undefined ? `${c.pad / 10}em` : back && look.id === 'plain' ? '1.1em 1.3em' : '';
+  style.borderRadius = c.corner !== undefined ? `${c.corner / 10}em` : '';
+  style.border = c.border ? `${c.border / 20}em solid ${isColor(c.borderColor) ? c.borderColor : 'currentColor'}` : '';
+  style.textShadow = c.shadow ? 'none' : '';
+  style.filter = {
+    none: 'none',
+    soft: 'drop-shadow(0 .15em .5em rgb(0 0 0 / .45))',
+    strong: 'drop-shadow(0 .3em .8em rgb(0 0 0 / .85))',
+    glow: `drop-shadow(0 0 .35em ${accent}) drop-shadow(0 0 1em ${accent})`,
+  }[c.shadow] ?? '';
   // Sizes follow the screen height, so a layout looks the same on any resolution.
-  node.style.fontSize = `${(screenHeight / 60) * (c.scale / 100) * (look.scale / 100)}px`;
+  style.fontSize = `${(screenHeight / 60) * (c.scale / 100) * (look.scale / 100)}px`;
 }
 
 export function fill(body, w, data, now) {
-  const html = WIDGETS[w.type].html(w.cfg, data, now);
-  if (body.lastHtml !== html) { body.innerHTML = html; body.lastHtml = html; }
+  const html = WIDGETS[w.type].html(full(w), data, now);
+  if (body.lastHtml === html) return;
+  body.lastHtml = html;
+  const next = document.createElement('div');
+  next.innerHTML = html;
+  sync(body, next);
+}
+
+/** Change only what differs, so pictures don't load again and movements go on. */
+function sync(old, next) {
+  if (old.childNodes.length !== next.childNodes.length) return old.replaceChildren(...next.childNodes);
+  [...next.childNodes].forEach((b, i) => {
+    const a = old.childNodes[i];
+    if (a.nodeName !== b.nodeName) return a.replaceWith(b);
+    if (!(a instanceof Element)) {
+      if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+      return;
+    }
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+    sync(a, b);
+  });
 }

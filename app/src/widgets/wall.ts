@@ -4,6 +4,8 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 export type Wall = {
   /** A deep colour from the picture, dark enough for white text. */
   tint: string;
+  /** A light, strong colour from the picture, for accents. */
+  bright: string;
   /** Whether the picture is light at a place, both as fractions of the screen. */
   isLight: (x: number, y: number) => boolean;
 };
@@ -16,14 +18,14 @@ const known = new Map<string, Promise<Wall | null>>();
 export function readWall(preview: string | null | undefined): Promise<Wall | null> {
   if (!preview) return Promise.resolve(null);
   let wall = known.get(preview);
-  if (!wall) known.set(preview, (wall = read(preview).catch(() => null)));
+  if (!wall) known.set(preview, (wall = readColors(convertFileSrc(preview)).catch(() => null)));
   return wall;
 }
 
-async function read(preview: string): Promise<Wall> {
+export async function readColors(src: string): Promise<Wall> {
   const image = new Image();
   image.crossOrigin = "anonymous";
-  image.src = convertFileSrc(preview);
+  image.src = src;
   await image.decode();
 
   // Cut to fill the screen, like the preview in the app.
@@ -46,6 +48,11 @@ async function read(preview: string): Promise<Wall> {
   const top = Math.max(...sum) || 1;
   const tint = `rgb(${sum.map((c) => Math.round((c / top) * 78)).join(" ")})`;
 
+  // Pull the colour away from grey, then lift it until dark backgrounds show it well.
+  const low = Math.min(...sum);
+  const strong = sum.map((c) => (top - low > top * 0.04 ? ((c - low) / (top - low)) * 0.65 + 0.35 : 0.9));
+  const bright = `#${strong.map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("")}`;
+
   const isLight = (x: number, y: number) => {
     const at = (part: number, size: number) => Math.min(size - 1, Math.max(0, Math.floor(part * size)));
     const [col, row] = [at(x, W), at(y, H)];
@@ -58,5 +65,5 @@ async function read(preview: string): Promise<Wall> {
       }
     return total / count > 0.62;
   };
-  return { tint, isLight };
+  return { tint, bright, isLight };
 }

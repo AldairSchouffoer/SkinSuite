@@ -31,9 +31,10 @@ const stage = new Stage($("stage"), {
   onCommand: (name, arg) => {
     if (name === "launch") void api.launch(arg);
     if (name === "remove") remove(arg);
+    if (name === "press") void press(arg);
   },
 });
-const live = startLive((data) => stage.setData(data));
+const { update: live, press } = startLive((data) => stage.setData(data));
 
 // The colours of the wallpaper, for styles that follow it.
 let wallpapers: Item[] = [];
@@ -153,7 +154,7 @@ addEventListener("resize", () => stage.resize(innerWidth, innerHeight, 1));
 // The Rust side watches the pointer, so it needs to know where those are.
 let sent = "[]";
 setInterval(() => {
-  const spots = [...document.querySelectorAll("[data-tick],[data-launch]")].map((node) => {
+  const spots = [...document.querySelectorAll("[data-tick],[data-launch],[data-act]")].map((node) => {
     const { left, top, right, bottom } = node.getBoundingClientRect();
     return [left, top, right, bottom];
   });

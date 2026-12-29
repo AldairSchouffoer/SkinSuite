@@ -37,6 +37,10 @@ pub struct Overlays {
     /// Places that take clicks; everywhere else they reach the desktop.
     pub spots: HashMap<u32, Vec<Spot>>,
     clickable: Option<u32>,
+    /// The window of each screen, as Windows knows it.
+    handles: HashMap<u32, isize>,
+    /// Windows that stay under ours whatever we do.
+    stubborn: HashMap<isize, u32>,
     pub arranging: Option<u32>,
 }
 
@@ -104,7 +108,34 @@ fn open(app: &AppHandle, screen: &Screen, visible: bool) -> tauri::Result<()> {
         win.show()?;
     }
     desktop::pin(&win);
+    if let Some(handle) = desktop::handle(&win) {
+        app.state::<Shared>().overlays().handles.insert(screen.index, handle);
+    }
     Ok(())
+}
+
+/// Put widgets that ended up over an app back on the desktop. That happens when "show desktop"
+/// is turned off again, or when a click on a widget makes Windows raise it.
+fn keep_down(app: &AppHandle) {
+    let shared = app.state::<Shared>();
+    let sunk: Vec<u32> = {
+        let mut overlays = shared.overlays();
+        let arranging = overlays.arranging;
+        let handles = overlays.handles.clone();
+        let above = handles.into_iter().filter(|(screen, _)| Some(*screen) != arranging);
+        above
+            .filter_map(|(screen, handle)| {
+                let covered = desktop::covered_app(handle)?;
+                // Another program can want to be at the bottom too. Don't fight over it.
+                let tries = overlays.stubborn.entry(covered).or_default();
+                *tries += 1;
+                (*tries <= 20).then_some(screen)
+            })
+            .collect()
+    };
+    for win in sunk.into_iter().filter_map(|i| window(app, i)) {
+        desktop::pin(&win);
+    }
 }
 
 /// Match the windows to the connected screens. Also restores windows that
@@ -232,6 +263,12 @@ pub fn run(app: AppHandle) {
     std::thread::spawn(move || {
         for tick in 0u64.. {
             follow_cursor(&app);
+            if tick % 4 == 0 {
+                keep_down(&app);
+            }
+            if tick % 1200 == 0 {
+                app.state::<Shared>().overlays().stubborn.clear();
+            }
             if tick % 10 == 0 {
                 if let Err(e) = app.state::<Shared>().store().flush() {
                     eprintln!("could not save widgets: {e}");
@@ -252,12 +289,53 @@ pub fn run(app: AppHandle) {
 mod desktop {
     use tauri::WebviewWindow;
     use windows::core::w;
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
     use windows::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
-        GWL_EXSTYLE, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_APPWINDOW,
+        FindWindowW, GetClassNameW, GetWindow, GetWindowLongPtrW, GetWindowRect, IsIconic,
+        IsWindowVisible, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE,
+        GW_HWNDNEXT, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_EX_APPWINDOW,
         WS_EX_TOOLWINDOW,
     };
+
+    pub fn handle(win: &WebviewWindow) -> Option<isize> {
+        win.hwnd().ok().map(|h| h.0 as isize)
+    }
+
+    /// The app window right under ours, or `None` when ours lies on the desktop as it should.
+    pub fn covered_app(ours: isize) -> Option<isize> {
+        let mut at = HWND(ours as *mut _);
+        // SAFETY: these only read. A window that is gone ends the search or is skipped.
+        unsafe {
+            if !IsWindowVisible(at).as_bool() {
+                return None;
+            }
+            for _ in 0..500 {
+                at = GetWindow(at, GW_HWNDNEXT).ok()?;
+                let mut name = [0; 32];
+                let length = GetClassNameW(at, &mut name).max(0) as usize;
+                if matches!(String::from_utf16_lossy(&name[..length]).as_str(), "Progman" | "WorkerW") {
+                    return None;
+                }
+                let style = GetWindowLongPtrW(at, GWL_EXSTYLE);
+                if !IsWindowVisible(at).as_bool()
+                    || IsIconic(at).as_bool()
+                    || style & WS_EX_TOOLWINDOW.0 as isize != 0
+                {
+                    continue;
+                }
+                // Store apps leave hidden windows that still count as visible.
+                let mut cloaked = 0u32;
+                let _ = DwmGetWindowAttribute(at, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
+                let mut area = RECT::default();
+                let _ = GetWindowRect(at, &mut area);
+                if cloaked == 0 && area.right > area.left && area.bottom > area.top {
+                    return Some(at.0 as isize);
+                }
+            }
+        }
+        None
+    }
 
     /// Keep a window out of Alt+Tab and Task View. Tauri sets the window styles
     /// again when it changes what a window does with clicks, so repeat this then.
@@ -300,4 +378,10 @@ mod desktop {
         let _ = win.set_always_on_bottom(true);
     }
     pub fn unlist(_: &tauri::WebviewWindow) {}
+    pub fn handle(_: &tauri::WebviewWindow) -> Option<isize> {
+        None
+    }
+    pub fn covered_app(_: isize) -> Option<isize> {
+        None
+    }
 }

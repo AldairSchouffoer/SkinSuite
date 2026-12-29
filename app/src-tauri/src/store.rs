@@ -264,7 +264,11 @@ impl Store {
     }
 
     pub fn photos(&self) -> Vec<String> {
-        self.configs("photo").filter_map(|c| c["path"].as_str().map(String::from)).collect()
+        // Widgets saved by older versions have one `path`.
+        self.configs("photo")
+            .flat_map(|c| c["paths"].as_array().into_iter().flatten().chain(c.get("path")))
+            .filter_map(|p| p.as_str().map(String::from))
+            .collect()
     }
 
     pub fn has_shortcut(&self, target: &str) -> bool {

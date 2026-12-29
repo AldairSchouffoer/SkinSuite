@@ -15,7 +15,7 @@ import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
 import { Chips, glide, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
-import { setLook } from "./widgets/looks";
+import { copyLook, setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
 import { WIDGETS } from "./widgets/widgets.js";
 
@@ -24,7 +24,7 @@ const SKINS = "rainmeter";
 const SETS = "widgets";
 
 const { stage } = editor;
-const live = startLive(drawAll);
+const { update: live } = startLive(drawAll);
 const history = new History();
 
 /** Changes to a screen that wait for "Apply" or "Done", when live editing is off. */
@@ -588,6 +588,13 @@ export default function App() {
                   stage.draw();
                   save();
                 }}
+                onStyleAll={() => {
+                  for (const other of stage.widgets)
+                    if (other !== widget) copyLook(other.cfg, widget.cfg);
+                  stage.draw();
+                  save(undefined, "style used on all widgets");
+                }}
+                onOrder={(front) => stage.order(front)}
                 onAlign={(x, y) => stage.align(x, y)}
                 onBack={() => stage.select(null)}
                 onCopy={() => add(widget.type, structuredClone(widget.cfg))}

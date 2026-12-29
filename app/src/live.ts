@@ -1,6 +1,7 @@
 // Keeps weather, PC status and shortcut icons up to date for the widgets on screen.
 import { api, type LiveData, type Settings, type Shortcut, type Widget } from "./api";
 import { forecast } from "./weather";
+import { readColors } from "./widgets/wall";
 
 const WEATHER = ["weather", "forecast", "sun"];
 const MINUTE = 60_000;
@@ -43,6 +44,46 @@ export function startLive(draw: (data: LiveData) => void) {
     draw(data);
   }
 
+  // The cover only changes with the track, so it is asked for once.
+  let track = "";
+  let art: { art?: string; tint?: string } = {};
+  let coverTries = 0;
+  let asking = false;
+  async function refreshMedia() {
+    if (asking || document.hidden || !has(["media"])) return;
+    asking = true;
+    try {
+      const before = track;
+      const wanted = !art.art && coverTries < 4;
+      const now = await api.playing(wanted);
+      if (!now || !now.title) {
+        if (data.media) draw(Object.assign(data, { media: null }));
+        return;
+      }
+      const { cover, ...rest } = now;
+      track = [now.title, now.artist, now.album].join("\n");
+      if (track !== before) {
+        if (art.art) URL.revokeObjectURL(art.art);
+        art = {};
+        coverTries = 0;
+      }
+      if (cover?.length) {
+        const address = URL.createObjectURL(new Blob([new Uint8Array(cover)]));
+        const colors = await readColors(address).catch(() => null);
+        if (colors) art = { art: address, tint: colors.tint };
+        else URL.revokeObjectURL(address);
+      }
+      if (wanted) coverTries++;
+      data.media = { ...rest, ...art, at: Date.now() };
+      draw(data);
+      if (track !== before && !art.art) setTimeout(refreshMedia, 300);
+    } catch {
+      // Without a player there is nothing to show.
+    } finally {
+      asking = false;
+    }
+  }
+
   async function loadIcons() {
     const shortcuts = widgets
       .filter((w) => w.type === "shortcuts")
@@ -57,9 +98,15 @@ export function startLive(draw: (data: LiveData) => void) {
   }
 
   setInterval(refreshSystem, 2000);
+  setInterval(refreshMedia, 2000);
   setInterval(refreshWeather, MINUTE);
 
-  return (settings: Settings, shown: Widget[]) => {
+  /** Press a button of the music player. */
+  const press = async (button: string) => {
+    await api.pressPlayer(button).catch(() => {});
+    setTimeout(refreshMedia, 250);
+  };
+  const update = (settings: Settings, shown: Widget[]) => {
     const firstSystem = !data.sys;
     data.settings = settings;
     widgets = shown;
@@ -67,5 +114,7 @@ export function startLive(draw: (data: LiveData) => void) {
     void refreshWeather();
     void loadIcons();
     if (firstSystem) void refreshSystem();
+    if (!data.media) void refreshMedia();
   };
+  return { update, press };
 }

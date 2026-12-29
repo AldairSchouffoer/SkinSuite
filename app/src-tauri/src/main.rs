@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fonts;
 mod icon;
+mod media;
 mod overlays;
 mod search;
 mod sets;
@@ -221,21 +223,40 @@ async fn file_icon(path: String) -> Reply<Option<Vec<u8>>> {
 }
 
 #[tauri::command]
-async fn pick_photo(app: AppHandle, window: WebviewWindow) -> Reply<Option<String>> {
+async fn pick_photos(app: AppHandle, window: WebviewWindow) -> Reply<Vec<String>> {
     let handle = app.clone();
     let picked = background(move || {
         app.dialog()
             .file()
             .set_parent(&window)
-            .set_title("Choose a photo")
+            .set_title("Choose pictures")
             .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "gif", "avif"])
-            .blocking_pick_file()
+            .blocking_pick_files()
     })
     .await?;
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
-    // The interface may only read files chosen here.
-    handle.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
-    Ok(Some(path.to_string_lossy().into_owned()))
+    let mut paths = Vec::new();
+    for path in picked.into_iter().flatten().filter_map(|p| p.into_path().ok()) {
+        // The interface may only read files chosen here.
+        handle.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+        paths.push(path.to_string_lossy().into_owned());
+    }
+    Ok(paths)
+}
+
+#[tauri::command]
+async fn list_fonts() -> Reply<Vec<String>> {
+    background(fonts::all).await
+}
+
+/// What a music player is playing now.
+#[tauri::command]
+async fn playing(cover: bool) -> Reply<Option<media::Playing>> {
+    background(move || media::now(cover)).await
+}
+
+#[tauri::command]
+async fn press_player(button: String) -> Reply<()> {
+    background(move || media::press(&button)).await
 }
 
 #[derive(Serialize)]
@@ -549,7 +570,10 @@ fn main() {
             set_spots,
             system_stats,
             file_icon,
-            pick_photo,
+            pick_photos,
+            list_fonts,
+            playing,
+            press_player,
             pick_shortcuts,
             launch,
             open_in_steam,

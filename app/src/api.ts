@@ -73,6 +73,20 @@ export type View = {
   set: string;
 };
 export type Shortcut = { path: string; name: string };
+/** What a music player is playing. */
+export type Playing = {
+  title: string;
+  artist: string;
+  album: string;
+  playing: boolean;
+  /** Seconds, at the time `at`. */
+  position: number;
+  duration: number;
+  at: number;
+  /** Address of the cover, and a dark colour from it. */
+  art?: string;
+  tint?: string;
+};
 /** What widgets draw besides their own settings. */
 export type LiveData = {
   settings: Partial<Settings>;
@@ -80,6 +94,7 @@ export type LiveData = {
   weather?: unknown;
   weatherError?: string | null;
   sys?: unknown;
+  media?: Playing | null;
   sample?: boolean;
 };
 
@@ -104,7 +119,13 @@ export const api = {
   setSpots: (screen: number, spots: number[][]) => invoke<void>("set_spots", { screen, spots }),
   systemStats: () => invoke<unknown>("system_stats"),
   fileIcon: (path: string) => invoke<number[] | null>("file_icon", { path }),
-  pickPhoto: () => invoke<string | null>("pick_photo"),
+  pickPhotos: () => invoke<string[]>("pick_photos"),
+  /** The fonts on this PC. */
+  fonts: () => invoke<string[]>("list_fonts"),
+  /** `cover` asks for the picture too. */
+  playing: (cover: boolean) =>
+    invoke<(Omit<Playing, "at"> & { cover: number[] | null }) | null>("playing", { cover }),
+  pressPlayer: (button: string) => invoke<void>("press_player", { button }),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
   searchWorkshop: (text: string, page: number) =>

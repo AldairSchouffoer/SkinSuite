@@ -1,11 +1,13 @@
 // The widget gallery, and the settings of the selected widget.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type LiveData, type Shortcut, type Widget, type WidgetConfig } from "./api";
+import { EMOJI } from "./emoji";
 import { Chips, Switch } from "./ui";
 import { LOOKS, lookOf, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
 import { newConfig } from "./widgets/new";
-import { FONTS, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
+import { FONTS, full, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
 
 // ---------- gallery ----------
 
@@ -32,6 +34,15 @@ const SAMPLE: LiveData = {
     cpu: 0.32,
     mem: { used: 0.55, total: 32 * GB, free: 14 * GB },
     disk: { used: 0.7, free: 280 * GB },
+  },
+  media: {
+    title: "Your song",
+    artist: "Spotify and others",
+    album: "",
+    playing: false,
+    position: 80,
+    duration: 200,
+    at: 0,
   },
 };
 const SAMPLE_CONFIG: Record<string, WidgetConfig> = {
@@ -104,12 +115,39 @@ export function Gallery(props: {
 
 // ---------- inspector ----------
 
-const LOOK_FIELDS: Field[] = [
-  { key: "font", label: "Font", type: "choice", options: Object.entries(FONTS).map(([k, [, name]]) => [k, name]) },
+const TEXT_FIELDS: Field[] = [
+  { key: "font", label: "Font", type: "font" },
+  { key: "weight", label: "Thickness", type: "range", min: 100, max: 900, step: 100, start: 500 },
+  { key: "spacing", label: "Space between letters", type: "range", min: -10, max: 40, start: 0 },
+  { key: "italic", label: "Italic", type: "toggle" },
+  { key: "caps", label: "Capitals", type: "toggle" },
+];
+const BACK_FIELDS: Field[] = [
+  {
+    key: "back",
+    label: "Background",
+    type: "choice",
+    options: [["style", "From the style"], ["color", "Own color"], ["none", "None"]],
+    start: "style",
+  },
+  { key: "backColor", label: "Background color", type: "color", start: "#1b1c1f", when: (c) => c.back === "color" },
+  { key: "backSee", label: "Background strength", type: "range", min: 0, max: 100, start: 100, unit: "%", when: (c) => c.back === "color" },
+  { key: "corner", label: "Round corners", type: "range", min: 0, max: 60, start: 4 },
+  { key: "pad", label: "Space inside", type: "range", min: 0, max: 60, start: 11 },
+  { key: "border", label: "Border", type: "range", min: 0, max: 20, start: 0 },
+  { key: "borderColor", label: "Border color", type: "color", start: "#ffffff", when: (c) => !!c.border },
+  {
+    key: "shadow",
+    label: "Shadow",
+    type: "select",
+    options: [["", "From the style"], ["none", "None"], ["soft", "Soft"], ["strong", "Strong"], ["glow", "Glow in the accent color"]],
+    start: "",
+  },
 ];
 const SIZE_FIELDS: Field[] = [
-  { key: "scale", label: "Size", type: "range", min: 30, max: 500 },
-  { key: "opacity", label: "Opacity", type: "range", min: 10, max: 100 },
+  { key: "scale", label: "Size", type: "range", min: 30, max: 500, unit: "%" },
+  { key: "opacity", label: "Opacity", type: "range", min: 10, max: 100, unit: "%" },
+  { key: "turn", label: "Turn", type: "range", min: -180, max: 180, unit: "°", start: 0 },
 ];
 
 const PLACES: [string, number | null, number | null][] = [
@@ -149,18 +187,23 @@ export function Inspector(props: {
   /** 0 and 1 are the edges, 0.5 is the middle, null keeps that direction. */
   onAlign: (x: number | null, y: number | null) => void;
   onBack: () => void;
+  /** Give every widget this one's style. */
+  onStyleAll: () => void;
+  onOrder: (front: boolean) => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
   const kind = WIDGETS[props.widget.type];
-  const input = (f: Field) => (
-    <FieldInput
-      key={f.key}
-      field={f}
-      value={props.widget.cfg[f.key]}
-      onChange={(value) => props.onChange(f.key, value)}
-    />
-  );
+  const cfg = full(props.widget);
+  const input = (f: Field) =>
+    (!f.when || f.when(cfg)) && (
+      <FieldInput
+        key={f.key}
+        field={f}
+        value={cfg[f.key] ?? f.start}
+        onChange={(value) => props.onChange(f.key, value)}
+      />
+    );
   return (
     <>
       <div className="head">
@@ -168,29 +211,43 @@ export function Inspector(props: {
         <button onClick={props.onBack}>All widgets</button>
       </div>
       <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
-      {SIZE_FIELDS.map(input)}
-      <div className="where">
-        <b>Position</b>
-        <span>
-          {Math.round(props.widget.x * 100)}% across, {Math.round(props.widget.y * 100)}% down
-        </span>
-      </div>
-      {kind.fields.map(input)}
-      {LOOK_FIELDS.map(input)}
-      <div className="pair">
-        {input({ key: "color", label: "Text color", type: "color" })}
-        {input({ key: "accent", label: "Accent", type: "color" })}
-      </div>
-      <div className="field">
-        <span>Move to</span>
-        <div className="places">
-          {PLACES.map(([label, x, y]) => (
-            <button key={label} onClick={() => props.onAlign(x, y)}>
-              {label}
-            </button>
-          ))}
+      {kind.fields.length > 0 && (
+        <Section title={kind.name} open>
+          {kind.fields.map(input)}
+        </Section>
+      )}
+      <Section title="Size and place" open>
+        {SIZE_FIELDS.map(input)}
+        <div className="field">
+          <span>Move to</span>
+          <div className="places">
+            {PLACES.map(([label, x, y]) => (
+              <button key={label} onClick={() => props.onAlign(x, y)}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+        <div className="field">
+          <span>Where widgets overlap</span>
+          <div className="places two">
+            <button onClick={() => props.onOrder(true)}>To the front</button>
+            <button onClick={() => props.onOrder(false)}>To the back</button>
+          </div>
+        </div>
+      </Section>
+      <Section title="Text and colors" open>
+        <div className="pair">
+          {input({ key: "color", label: "Text color", type: "color" })}
+          {!cfg.follow && input({ key: "accent", label: "Accent", type: "color" })}
+        </div>
+        {input({ key: "follow", label: "Accent from the wallpaper", type: "toggle" })}
+        {TEXT_FIELDS.map(input)}
+      </Section>
+      <Section title="Background, border and shadow">{BACK_FIELDS.map(input)}</Section>
+      <button className="outline" onClick={props.onStyleAll}>
+        Use this style on all widgets
+      </button>
       <button className="outline" onClick={props.onCopy}>
         Add another
       </button>
@@ -198,6 +255,23 @@ export function Inspector(props: {
         Remove widget
       </button>
     </>
+  );
+}
+
+/** Remembers what you folded, also for the next widget. */
+const folded = new Map<string, boolean>();
+function Section(props: { title: string; open?: boolean; children: ReactNode }) {
+  // Every widget's own settings share one place.
+  const key = props.title;
+  return (
+    <details
+      className="part"
+      open={folded.get(key) ?? props.open}
+      onToggle={(e) => folded.set(key, e.currentTarget.open)}
+    >
+      <summary>{props.title}</summary>
+      <div>{props.children}</div>
+    </details>
   );
 }
 
@@ -210,7 +284,7 @@ function FieldInput({ field: f, value, onChange }: { field: Field; value: any; o
 
   switch (f.type) {
     case "toggle":
-      return <Switch label={f.label} checked={value} onChange={onChange} />;
+      return <Switch label={f.label} checked={!!value} onChange={onChange} />;
     case "choice":
       return (
         <div className="field">
@@ -218,20 +292,57 @@ function FieldInput({ field: f, value, onChange }: { field: Field; value: any; o
           <Chips label={f.label} options={f.options!} value={value} onPick={onChange} />
         </div>
       );
-    case "photo":
+    case "photos":
       return (
         <div className="field">
           <span>{f.label}</span>
+          {value.length > 0 && (
+            <div className="photos">
+              {(value as string[]).map((path, i) => (
+                <button
+                  key={path}
+                  aria-label={`Remove picture ${i + 1}`}
+                  title="Click to remove"
+                  onClick={() => onChange(without(i))}
+                >
+                  <img alt="" loading="lazy" src={convertFileSrc(path)} />
+                </button>
+              ))}
+            </div>
+          )}
           <button
             onClick={async () => {
-              const path = await api.pickPhoto();
-              if (path) onChange(path);
+              const added = await api.pickPhotos();
+              if (added.length) onChange([...new Set([...value, ...added])]);
             }}
           >
-            {value ? "Change picture" : "Choose picture"}
+            {value.length ? "Add more pictures" : "Choose pictures"}
           </button>
         </div>
       );
+    case "emoji":
+      return (
+        <div className="field">
+          <label htmlFor={id}>{f.label}</label>
+          <div className="emoji" role="group" aria-label="Emoji to pick">
+            {EMOJI.map((one) => (
+              <button key={one} aria-pressed={one === value} onClick={() => onChange(one)}>
+                {one}
+              </button>
+            ))}
+          </div>
+          <input
+            id={id}
+            type="text"
+            maxLength={24}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          <small className="credit">Or type your own. Windows key + . shows all emoji.</small>
+        </div>
+      );
+    case "font":
+      return <FontInput id={id} label={f.label} value={value} onChange={onChange} />;
     case "shortcuts":
       return (
         <div className="field">
@@ -279,16 +390,27 @@ function FieldInput({ field: f, value, onChange }: { field: Field; value: any; o
   switch (f.type) {
     case "range":
       control = (
-        <input {...text} type="range" min={f.min} max={f.max} onChange={(e) => onChange(Number(e.target.value))} />
+        <input {...text} type="range" min={f.min} max={f.max} step={f.step} onChange={(e) => onChange(Number(e.target.value))} />
       );
       break;
     case "area":
       control = <textarea {...text} />;
       break;
+    case "select":
+      control = (
+        <select {...text}>
+          {f.options!.map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      );
+      break;
     case "zone":
       control = (
         <select {...text}>
-          <option value="">None</option>
+          <option value="">{f.none ?? "None"}</option>
           {ZONES.map((z) => (
             <option key={z} value={z}>
               {z.replace(/_/g, " ")}
@@ -304,9 +426,48 @@ function FieldInput({ field: f, value, onChange }: { field: Field; value: any; o
     <div className="field">
       <label htmlFor={id}>
         {f.label}
-        {["scale", "opacity"].includes(f.key) && <output>{value}%</output>}
+        {f.type === "range" && (
+          <output>
+            {value}
+            {f.unit}
+          </output>
+        )}
       </label>
       {control}
+    </div>
+  );
+}
+
+let installed: Promise<string[]> | undefined;
+
+/** Our own fonts, and every font on this PC. */
+function FontInput(props: { id: string; label: string; value: string; onChange: (font: string) => void }) {
+  const [fonts, setFonts] = useState<string[]>([]);
+  useEffect(() => {
+    installed ??= api.fonts().catch(() => []);
+    void installed.then(setFonts);
+  }, []);
+  const missing = !(props.value in FONTS) && !fonts.includes(props.value);
+  return (
+    <div className="field">
+      <label htmlFor={props.id}>{props.label}</label>
+      <select id={props.id} value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+        <optgroup label="Included">
+          {Object.entries(FONTS).map(([key, [family, name]]) => (
+            <option key={key} value={key} style={{ fontFamily: family }}>
+              {name} ({family})
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="On this PC">
+          {missing && <option>{props.value}</option>}
+          {fonts.map((name) => (
+            <option key={name} style={{ fontFamily: `"${name}"` }}>
+              {name}
+            </option>
+          ))}
+        </optgroup>
+      </select>
     </div>
   );
 }

@@ -8,7 +8,7 @@ type Options = {
   /** Quick changes with the same `group` belong together, like holding an arrow key. */
   onChange?: (widgets: Widget[], group?: string) => void;
   onSelect?: (id: string | null) => void;
-  onCommand?: (name: "launch" | "remove", target: string) => void;
+  onCommand?: (name: "launch" | "remove" | "press", target: string) => void;
 };
 
 export class Stage {
@@ -28,10 +28,11 @@ export class Stage {
   setWall(wall: Wall | null): void;
   setData(data: LiveData): void;
   select(id: string | null): void;
+  order(front: boolean): void;
   align(x: number | null, y: number | null): void;
   draw(): void;
   handleKey(event: KeyboardEvent): boolean;
 }
 
-export function styleWidget(node: HTMLElement, widget: Pick<Widget, "type" | "cfg">, screenHeight: number): void;
+export function styleWidget(node: HTMLElement, widget: Pick<Widget, "type" | "cfg">, screenHeight: number, data?: LiveData, wall?: Wall | null): void;
 export function fill(body: HTMLElement, widget: Pick<Widget, "type" | "cfg">, data: LiveData, now: Date): void;
