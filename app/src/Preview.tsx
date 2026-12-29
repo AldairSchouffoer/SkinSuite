@@ -26,6 +26,9 @@ function smallStage(index: number) {
   return it;
 }
 
+/** What widgets showed last. */
+export const liveData = (): LiveData => latest ?? { settings: {}, icons: {} };
+
 export function drawAll(data: LiveData) {
   latest = data;
   editor.stage.setData(data);

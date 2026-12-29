@@ -19,6 +19,7 @@ export class Stage {
   widgets: Widget[];
   nodes: Map<string, HTMLElement>;
   selected: string | null;
+  wall?: Wall | null;
   edit: boolean;
   width: number;
   height: number;

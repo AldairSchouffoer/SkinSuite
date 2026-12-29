@@ -163,6 +163,11 @@ export const api = {
   wallpaperSettings: (id: string) => invoke<WallpaperSetting[]>("wallpaper_settings", { id }),
   changeWallpaper: (screen: number, id: string, values: Record<string, unknown>, keep: boolean) =>
     invoke<void>("change_wallpaper", { screen, id, values, keep }),
+  /** Asks where to put it. False when cancelled. */
+  saveWidget: (name: string, text: string) => invoke<boolean>("save_widget", { name, text }),
+  openWidget: () => invoke<string | null>("open_widget"),
+  /** Keeps a picture (webp) with the app's own files and gives its path. */
+  keepPicture: (bytes: number[]) => invoke<string>("keep_picture", { bytes }),
   games: () => invoke<Game[]>("steam_games"),
   playGame: (id: string) => invoke<void>("play_game", { id }),
   openPrograms: () => invoke<string[]>("open_programs"),

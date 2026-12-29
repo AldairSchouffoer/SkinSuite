@@ -340,6 +340,10 @@ export function HelpDialog(props: { onClose: () => void }) {
         <li>Drag a widget to move it, and drag its dot to resize it.</li>
         <li>Click a widget to change its style, text and other settings.</li>
         <li>
+          "Make your own" opens a page where you build a widget from text, pictures, shapes and live
+          values. You can save it as a file for someone else.
+        </li>
+        <li>
           With Live editing on, changes show on the desktop right away. With it off, they wait for
           "Apply" or "Done".
         </li>

@@ -271,3 +271,26 @@ dialog[open]::backdrop { animation: appear .25s; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .25s; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition: none !important; animation: none !important; } }
+
+/* Making your own widget */
+#maker { height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 250px minmax(0, 1fr) 325px; gap: 14px; padding: 14px 24px 24px; }
+#maker header { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+#maker header strong { font-size: 18px; }
+#maker nav { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; }
+#maker nav h2 { font-size: 16px; }
+.layers { display: grid; gap: 4px; }
+.layers button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; font-weight: 500; }
+.layers button:hover { background: var(--raised); }
+.layers button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+#canvas { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius); background: var(--surface); touch-action: none; user-select: none; }
+#canvas .behind { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.75); pointer-events: none; }
+#canvas .widget { position: relative; cursor: default; }
+#canvas .layer { cursor: move; }
+#canvas .layer * { pointer-events: none; }
+#canvas .layer > * { pointer-events: auto; }
+#canvas .own { outline: 1px dashed rgb(255 255 255 / .35); }
+#canvas .chosen { position: absolute; outline: 2px solid #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / .5); cursor: move; }
+#canvas .chosen i { position: absolute; right: -8px; bottom: -8px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid #17181b; cursor: nwse-resize; }
+#canvas .line { position: absolute; background: #ff5d8f; pointer-events: none; }
+#canvas .line.x { width: 1px; top: 0; bottom: 0; }
+#canvas .line.y { height: 1px; left: 0; right: 0; }

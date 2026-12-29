@@ -5,7 +5,9 @@ export type Field = {
   label: string;
   type:
     | "toggle" | "choice" | "range" | "color" | "area" | "zone"
-    | "select" | "time" | "emoji" | "photos" | "font" | "shortcuts" | "tasks" | "date" | "text";
+    | "select" | "time" | "emoji" | "photos" | "font" | "shortcuts" | "tasks" | "date" | "text"
+    /** Text with live values in it, and one picture. Both only in widgets you make. */
+    | "live" | "picture";
   options?: [string, string][];
   min?: number;
   max?: number;
@@ -40,4 +42,6 @@ export function full(widget: Pick<Widget, "type" | "cfg">): WidgetConfig;
 export function upgrade(widget: Widget): void;
 export const LOOK: Record<string, unknown>;
 export const ZONES: string[];
+export function nameOf(widget: Pick<Widget, "type" | "cfg">): string;
+export function uses(widget: Pick<Widget, "type" | "cfg">): string[];
 export const WIDGETS: Record<string, WidgetKind>;

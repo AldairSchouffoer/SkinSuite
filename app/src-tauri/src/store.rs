@@ -297,6 +297,7 @@ impl Store {
         // Widgets saved by older versions have one `path`.
         self.configs("photo")
             .flat_map(|c| c["paths"].as_array().into_iter().flatten().chain(c.get("path")))
+            .chain(self.configs("custom").flat_map(|c| c["layers"].as_array().into_iter().flatten()).filter_map(|l| l.get("path")))
             .filter_map(|p| p.as_str().map(String::from))
             .collect()
     }

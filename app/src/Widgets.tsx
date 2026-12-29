@@ -7,7 +7,8 @@ import { Chips, Switch } from "./ui";
 import { LOOKS, lookOf, MATCHES, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
 import { newConfig } from "./widgets/new";
-import { FONTS, full, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
+import { EXAMPLES, fromExample, VALUES } from "./widgets/own.js";
+import { FONTS, full, nameOf, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
 
 // ---------- gallery ----------
 
@@ -52,6 +53,7 @@ const SAMPLE: LiveData = {
   },
 };
 const SAMPLE_CONFIG: Record<string, WidgetConfig> = {
+  custom: fromExample(EXAMPLES[3][1]),
   shortcuts: { items: ["Music", "Games", "Files"].map((name) => ({ name, path: "" })) },
 };
 
@@ -126,7 +128,7 @@ export function Gallery(props: {
           key={kind}
           kind={kind}
           hour12={props.hour12}
-          on={props.widgets.some((w) => w.type === kind)}
+          on={kind !== "custom" && props.widgets.some((w) => w.type === kind)}
           onPick={props.onPick}
         />
       ))}
@@ -144,7 +146,7 @@ const TEXT_FIELDS: Field[] = [
   { key: "italic", label: "Italic", type: "toggle" },
   { key: "caps", label: "Capitals", type: "toggle" },
 ];
-const BACK_FIELDS: Field[] = [
+export const BACK_FIELDS: Field[] = [
   {
     key: "back",
     label: "Background",
@@ -212,6 +214,8 @@ export function Inspector(props: {
   /** Give every widget this one's style. */
   onStyleAll: () => void;
   onOrder: (front: boolean) => void;
+  /** Open the page for making your own widget. */
+  onMake: () => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
@@ -229,9 +233,14 @@ export function Inspector(props: {
   return (
     <>
       <div className="head">
-        <h1>{kind.name}</h1>
+        <h1>{nameOf(props.widget)}</h1>
         <button onClick={props.onBack}>All widgets</button>
       </div>
+      {props.widget.type === "custom" && (
+        <button className="primary" onClick={props.onMake}>
+          Change its layers
+        </button>
+      )}
       <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
       {kind.fields.length > 0 && (
         <Section title={kind.name} open>
@@ -300,7 +309,7 @@ function Section(props: { title: string; open?: boolean; children: ReactNode }) 
 type Task = { text: string; done: boolean };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function FieldInput({ field: f, value, onChange }: { field: Field; value: any; onChange: (value: unknown) => void }) {
+export function FieldInput({ field: f, value, onChange }: { field: Field; value: any; onChange: (value: unknown) => void }) {
   const id = `field-${f.key}`;
   const without = (i: number) => value.filter((_: unknown, n: number) => n !== i);
 
@@ -361,6 +370,39 @@ function FieldInput({ field: f, value, onChange }: { field: Field; value: any; o
             onChange={(e) => onChange(e.target.value)}
           />
           <small className="credit">Or type your own. Windows key + . shows all emoji.</small>
+        </div>
+      );
+    case "live":
+      return (
+        <div className="field">
+          <label htmlFor={id}>{f.label}</label>
+          <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} />
+          <select
+            aria-label="Add a live value"
+            value=""
+            onChange={(e) => onChange(`${value}${value && !/\s$/.test(value) ? " " : ""}{${e.target.value}}`)}
+          >
+            <option value="">Add a live value</option>
+            {Object.entries(VALUES).map(([key, [name]]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+      );
+    case "picture":
+      return (
+        <div className="field">
+          <span>{f.label}</span>
+          <button
+            onClick={async () => {
+              const [path] = await api.pickPhotos();
+              if (path) onChange(path);
+            }}
+          >
+            {value ? "Choose another picture" : "Choose a picture"}
+          </button>
         </div>
       );
     case "font":

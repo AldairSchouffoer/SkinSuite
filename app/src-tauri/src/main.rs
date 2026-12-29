@@ -13,6 +13,7 @@ mod system;
 mod workshop;
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -246,6 +247,58 @@ async fn pick_photos(app: AppHandle, window: WebviewWindow) -> Reply<Vec<String>
         paths.push(path.to_string_lossy().into_owned());
     }
     Ok(paths)
+}
+
+/// The most a widget file may hold, pictures included.
+const FILE_LIMIT: u64 = 50 * 1024 * 1024;
+
+/// Save a widget someone made as a file, to share or keep. False when they cancelled.
+#[tauri::command]
+async fn save_widget(app: AppHandle, window: WebviewWindow, name: String, text: String) -> Reply<bool> {
+    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '-' }).collect();
+    let picked = background(move || {
+        app.dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Save your widget")
+            .add_filter("Widget", &["widget"])
+            .set_file_name(format!("{}.widget", safe.trim()))
+            .blocking_save_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(false) };
+    std::fs::write(path, text).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// The text of a widget file. The interface decides what in it is allowed.
+#[tauri::command]
+async fn open_widget(app: AppHandle, window: WebviewWindow) -> Reply<Option<String>> {
+    let picked = background(move || {
+        let dialog = app.dialog().file().set_parent(&window).set_title("Open a widget");
+        dialog.add_filter("Widget", &["widget"]).blocking_pick_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > FILE_LIMIT {
+        return Err("that file is too large for a widget".into());
+    }
+    std::fs::read_to_string(path).map(Some).map_err(|_| "that isn't a widget file".into())
+}
+
+/// Keep a picture that came with a widget file, and give its path.
+#[tauri::command]
+async fn keep_picture(app: AppHandle, bytes: Vec<u8>) -> Reply<String> {
+    if !(bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")) {
+        return Err("that isn't a picture".into());
+    }
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let dir = lock(&app.state::<Shared>().engine).dir().join("pictures");
+    let path = dir.join(format!("{:016x}.webp", hasher.finish()));
+    std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, bytes)).map_err(|e| e.to_string())?;
+    app.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -610,6 +663,9 @@ fn main() {
             system_stats,
             file_icon,
             pick_photos,
+            save_widget,
+            open_widget,
+            keep_picture,
             list_fonts,
             playing,
             press_player,

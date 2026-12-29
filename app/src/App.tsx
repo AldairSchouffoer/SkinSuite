@@ -10,6 +10,7 @@ import { Home } from "./Home";
 import { Adjust, filterOf } from "./Adjust";
 import { inOrder, Library } from "./Library";
 import { startLive } from "./live";
+import { Maker } from "./Maker";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
@@ -17,7 +18,7 @@ import { Chips, glide, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { copyLook, matchWall, setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
-import { WIDGETS } from "./widgets/widgets.js";
+import { nameOf, WIDGETS } from "./widgets/widgets.js";
 
 const WALLPAPERS = "wallpaper-engine";
 const SKINS = "rainmeter";
@@ -36,7 +37,7 @@ type Toast = { text: string; undo?: () => void };
 /** The last thing that changed in the editor. */
 type Note = { text: string; saved: boolean };
 
-type Page = "home" | "editor" | "library" | "discover";
+type Page = "home" | "editor" | "library" | "discover" | "maker";
 
 export default function App() {
   const [view, setView] = useState<View | null>(null);
@@ -262,7 +263,7 @@ export default function App() {
     (group?: string, what: string | null = "changed") => {
       history.record(stage.widgets, group);
       const at = stage.widgets.find((w) => w.id === stage.selected);
-      if (at && what) tell(at.id, `${WIDGETS[at.type].name} ${what}`, false);
+      if (at && what) tell(at.id, `${nameOf(at)} ${what}`, false);
       store();
     },
     [store, tell],
@@ -284,7 +285,7 @@ export default function App() {
       if (at < 0) return;
       const gone = stage.widgets[at];
       stage.set(stage.widgets.filter((w) => w.id !== id));
-      tell(id, `${WIDGETS[gone.type].name} removed`, false);
+      tell(id, `${nameOf(gone)} removed`, false);
       save(undefined, null);
       const from = history.key;
       const undo = () => {
@@ -297,7 +298,7 @@ export default function App() {
         stage.set([...stage.widgets.slice(0, at), gone, ...stage.widgets.slice(at)]);
         save();
       };
-      setToast({ text: `${WIDGETS[gone.type].name} removed`, undo });
+      setToast({ text: `${nameOf(gone)} removed`, undo });
     },
     [save, tell],
   );
@@ -335,20 +336,35 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (page !== "editor" || document.querySelector("dialog[open]")) return;
+      if ((page !== "editor" && page !== "maker") || document.querySelector("dialog[open]")) return;
       const key = e.key.toLowerCase();
       // Text boxes have their own undo.
       const typing = (e.target as Element).closest("input:not([type=range],[type=checkbox],[type=color]),textarea");
       if (e.ctrlKey && !e.altKey && !typing && (key === "z" || key === "y")) {
         e.preventDefault();
         step(key === "y" || e.shiftKey ? "redo" : "undo");
-      } else if (!stage.handleKey(e) && key === "escape") stage.select(null);
+      } else if (page === "editor" && !stage.handleKey(e) && key === "escape") stage.select(null);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [step, page]);
 
   const widget = stage.widgets.find((w) => w.id === selected);
+  const changeOwn = useCallback(
+    (patch: Widget["cfg"], group?: string) => {
+      const on = stage.widgets.find((w) => w.id === stage.selected);
+      if (!on) return;
+      // A new object, so undo keeps the old one.
+      on.cfg = { ...on.cfg, ...patch };
+      stage.draw();
+      save(group);
+    },
+    [save],
+  );
+  // Undoing until the widget is gone, or another set turning on, leaves nothing to make.
+  useEffect(() => {
+    if (page === "maker" && widget?.type !== "custom") setTrail(["home", "editor"]);
+  });
   const own = view?.layouts[screen]?.own ?? false;
   const setOwn = async (on: boolean) => {
     const kept = structuredClone(stage.widgets);
@@ -476,6 +492,20 @@ export default function App() {
         </main>
       )}
 
+      {page === "maker" && widget?.type === "custom" && (
+        <Maker
+          widget={widget}
+          image={now?.preview ?? null}
+          canUndo={history.canUndo}
+          canRedo={history.canRedo}
+          onStep={step}
+          onChange={changeOwn}
+          onDone={back}
+          onError={(text) => setToast({ text })}
+          onSaved={(text) => setToast({ text })}
+        />
+      )}
+
       {page === "editor" && (
         <main id="editor">
           <header>
@@ -539,7 +569,7 @@ export default function App() {
               screen={area}
               image={now?.preview ?? null}
               title={now?.title ?? "No wallpaper picked yet"}
-              editing={widget && WIDGETS[widget.type].name}
+              editing={widget && nameOf(widget)}
               note={note && <SavedNote note={note} live={isLive} />}
               video={now?.video ?? null}
               filter={adjusted && !comparing ? filterOf(adjusted) : undefined}
@@ -606,6 +636,7 @@ export default function App() {
                   stage.draw();
                   save(undefined, "style used on all widgets");
                 }}
+                onMake={() => open("maker")}
                 onOrder={(front) => stage.order(front)}
                 onAlign={(x, y) => stage.align(x, y)}
                 onBack={() => stage.select(null)}
@@ -625,6 +656,10 @@ export default function App() {
                     save(undefined, null);
                   }}
                   onPick={(kind) => {
+                    if (kind === "custom") {
+                      add(kind);
+                      return open("maker");
+                    }
                     const on = stage.widgets.filter((w) => w.type === kind).at(-1);
                     if (on) remove(on.id);
                     else add(kind);

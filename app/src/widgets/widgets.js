@@ -2,10 +2,11 @@
 // To add one, add an entry here: the gallery, inspector and desktop pick it up on their own.
 
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { ownHtml, ownUses } from './own.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pad = (n) => String(n).padStart(2, '0');
-const fmt = (d, o) => new Intl.DateTimeFormat(undefined, o).format(d);
+export const fmt = (d, o) => new Intl.DateTimeFormat(undefined, o).format(d);
 
 export const FONTS = {
   outfit: ['Outfit', 'Clean'], barlow: ['Barlow Condensed', 'Tall'], fraunces: ['Fraunces', 'Classic'],
@@ -32,7 +33,7 @@ const FLAKES = '<g fill="var(--accent)"><circle cx="21" cy="47" r="2.5"/><circle
 const BOLT = '<path d="M33 41l-8 11h6l-2 9 10-13h-7l3-7z" fill="var(--accent)"/>';
 const FOG = '<g stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M16 45h30M21 53h24"/></g>';
 
-function sky(code, day = true) {
+export function sky(code, day = true) {
   const orb = day ? SUN : MOON;
   const small = `<g transform="translate(22 -3) scale(.62)">${orb}</g><g transform="translate(-1 9)">${CLOUD}</g>`;
   let art;
@@ -75,7 +76,7 @@ const METER = { key: 'shape', label: 'Show as', type: 'choice', options: [['bars
 
 const bar = (label, value, detail) => `<div class="bar"><div class="bar-top"><span>${label}</span><span class="soft">${detail}</span></div><div class="track"><i style="width:${(value * 100).toFixed(1)}%"></i></div></div>`;
 
-const timeOf = (now, h12, zone) => fmt(now, { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: h12 ? 'h12' : 'h23', timeZone: zone });
+export const timeOf = (now, h12, zone) => fmt(now, { hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: h12 ? 'h12' : 'h23', timeZone: zone });
 
 /** The time in another city, as if it were local. */
 const inZone = (now, zone) => (zone && ZONES.includes(zone) ? new Date(now.toLocaleString('en-US', { timeZone: zone })) : now);
@@ -129,9 +130,19 @@ const PREVIOUS = icon('<path d="M19 5v14L9 12zM5 5h3v14H5z"/>');
 const NOTE = icon('<path d="M9 4v10.600A3.500 3.500 0 1 0 11 18V8h6V4z"/>');
 const RESET = icon('<path d="M12 5V1.500L6.500 6 12 10.500V7a5.500 5.500 0 1 1-5.500 5.500h-2A7.500 7.500 0 1 0 12 5z"/>');
 
+export const KEYS = { play: PLAY, pause: PAUSE, next: NEXT, previous: PREVIOUS };
+export const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
+
 // ---------- the collection ----------
 
 export const WIDGETS = {
+  custom: {
+    name: 'Make your own', group: 'Personal',
+    defaults: { name: 'My widget', w: 18, h: 10, layers: [] },
+    fields: [],
+    html: (c, d, now) => ownHtml(c, d, now),
+  },
+
   clock: {
     name: 'Clock', group: 'Time',
     defaults: { style: 'line', hours: 'app', zero: true, seconds: false, date: true, dateStyle: 'long', datePlace: 'below', dateSize: 100, align: 'left', zone: '' },
@@ -559,6 +570,12 @@ export const WIDGETS = {
 
 /** The settings of a widget, with the usual value for the ones it doesn't have yet. */
 export const full = (w) => ({ ...WIDGETS[w.type].defaults, ...w.cfg });
+
+/** What a widget is called: a kind, or the name of one you made. */
+export const nameOf = (w) => (w.type === 'custom' && String(w.cfg.name ?? '').trim()) || WIDGETS[w.type].name;
+
+/** The kinds of widgets whose data this one needs. */
+export const uses = (w) => (w.type === 'custom' ? ownUses(w.cfg) : [w.type]);
 
 /** Bring a widget from an older version up to date. */
 export function upgrade(w) {

@@ -2,6 +2,7 @@
 import { api, type LiveData, type Settings, type Shortcut, type Widget } from "./api";
 import { forecast } from "./weather";
 import { readColors } from "./widgets/wall";
+import { uses } from "./widgets/widgets.js";
 
 const WEATHER = ["weather", "forecast", "sun"];
 const MINUTE = 60_000;
@@ -11,7 +12,7 @@ export function startLive(draw: (data: LiveData) => void) {
   let widgets: Widget[] = [];
   let weatherFor = "";
   let weatherDue = 0;
-  const has = (types: string[]) => widgets.some((w) => types.includes(w.type));
+  const has = (types: string[]) => widgets.some((w) => uses(w).some((t) => types.includes(t)));
 
   async function refreshWeather() {
     const { place, units } = data.settings as Settings;

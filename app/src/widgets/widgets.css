@@ -188,3 +188,19 @@
 .games.list span { max-width: 18em; font-size: 1em; }
 .games img { transition: scale .2s; }
 .games button:hover img { scale: 1.04; }
+
+/* Widgets you make */
+.own { position: relative; border-radius: inherit; }
+.t-custom > .body { border-radius: inherit; }
+.own.cut { overflow: hidden; }
+.own .layer { position: absolute; }
+.own .layer > * { display: block; }
+.own-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.15; }
+.own img { object-fit: cover; }
+.own-sky .sky { width: 100%; height: 100%; }
+.own-meter { position: relative; overflow: hidden; border-radius: 1em; background: color-mix(in srgb, currentColor 22%, transparent); }
+.own-meter i { position: absolute; border-radius: inherit; background: currentColor; }
+.own button { padding: 0; }
+.own button svg { width: 100%; height: 100%; }
+.own .own-empty { display: grid; place-items: center; text-align: center; background: rgb(127 127 127 / .3); }
+.own-blank { display: grid; place-items: center; border: .1em dashed currentColor; border-radius: .4em; opacity: .7; }

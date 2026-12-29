@@ -1,5 +1,5 @@
 import { lookOf } from './looks';
-import { familyOf, full, LOOK, upgrade, WIDGETS } from './widgets.js';
+import { familyOf, full, isColor, LOOK, upgrade, WIDGETS } from './widgets.js';
 
 // Draws a list of widgets over a screen. The desktop and the preview in the main window share this code,
 // so what you arrange is exactly what you get.
@@ -231,7 +231,6 @@ export class Stage {
   }
 }
 
-const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
 const see = (color, percent) => `${color}${Math.round(Math.min(100, Math.max(0, percent)) * 2.55).toString(16).padStart(2, '0')}`;
 
 export function styleWidget(node, w, screenHeight, data, wall) {
