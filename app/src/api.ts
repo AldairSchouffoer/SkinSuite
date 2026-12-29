@@ -71,7 +71,18 @@ export type When =
 export type Scene = { set: string; when: When };
 /** A Steam game on this PC. */
 export type Game = { id: string; name: string; played: number; cover: string | null };
-export type Screen = { index: number; label: string; width: number; height: number };
+export type Screen = {
+  /** 0 is the main screen in Windows. */
+  index: number;
+  label: string;
+  width: number;
+  height: number;
+  /** Where Windows has it, next to the others. */
+  x: number;
+  y: number;
+};
+/** Screens in the order they stand in, from left to right. */
+export const asPlaced = (screens: Screen[]) => [...screens].sort((a, b) => a.x - b.x || a.y - b.y);
 export type View = {
   settings: Settings;
   screens: Screen[];

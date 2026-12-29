@@ -20,6 +20,9 @@ pub struct Screen {
     /// Size in CSS pixels, as the interface sees it.
     pub width: f64,
     pub height: f64,
+    /// Where Windows has it, to show screens in the order they stand in.
+    pub x: i32,
+    pub y: i32,
     #[serde(skip)]
     position: PhysicalPosition<i32>,
     #[serde(skip)]
@@ -67,6 +70,8 @@ fn read_screens(app: &AppHandle) -> Vec<Screen> {
                 label: if i == 0 { "Main screen".into() } else { format!("Screen {}", i + 1) },
                 width: size.width as f64 / m.scale_factor(),
                 height: size.height as f64 / m.scale_factor(),
+                x: m.position().x,
+                y: m.position().y,
                 position: area.position,
                 size,
                 scale: m.scale_factor(),

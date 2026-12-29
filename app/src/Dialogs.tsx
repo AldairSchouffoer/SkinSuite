@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Place, type Profile, type Scene, type View } from "./api";
+import { api, asPlaced, type Place, type Profile, type Scene, type View } from "./api";
 import { SceneEditor, whenText } from "./Scenes";
 import { Chips, Dialog, Switch } from "./ui";
 import { searchPlace } from "./weather";
@@ -49,7 +49,7 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
         <div className="field">
           <span>Which Wallpaper Engine monitor each screen is</span>
           <div id="map">
-            {screens.map((s) => (
+            {asPlaced(screens).map((s) => (
               <label key={s.index}>
                 {s.label}
                 <select

@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { api, type Item, type Outcome, type State, type View, type WallpaperSetting, type Widget } from "./api";
+import { api, asPlaced, type Item, type Outcome, type State, type View, type WallpaperSetting, type Widget } from "./api";
 import { HelpDialog, ProfilesDialog, SetsDialog, SettingsDialog } from "./Dialogs";
 import { Discover } from "./Discover";
 import { Downloads } from "./Downloads";
@@ -364,7 +364,7 @@ export default function App() {
   };
 
   const screens = useMemo(
-    () => (view?.screens ?? []).map((s) => [s.index, s.label] as [number, string]),
+    () => asPlaced(view?.screens ?? []).map((s) => [s.index, s.label] as [number, string]),
     [view?.screens],
   );
 

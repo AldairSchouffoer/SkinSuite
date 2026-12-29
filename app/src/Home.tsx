@@ -1,6 +1,6 @@
 // The first page: what is on each screen now, and your wallpapers to switch to.
 import { useMemo, useState } from "react";
-import type { Item, View } from "./api";
+import { asPlaced, type Item, type View } from "./api";
 import { SmallPreview } from "./Preview";
 import { recentFirst, WallTile } from "./Recent";
 import { Chips } from "./ui";
@@ -23,6 +23,7 @@ export function Home(props: {
   const { view, wallpapers, busy } = props;
   const { settings, screens } = view;
   const [picked, setPicked] = useState(0);
+  const placed = asPlaced(screens);
   const target = screens[picked] ? picked : 0;
   const find = (id?: string) => wallpapers.find((w) => w.id === id);
   const all = useMemo(() => recentFirst(wallpapers), [wallpapers, view.showing]);
@@ -43,7 +44,7 @@ export function Home(props: {
   return (
     <div id="home">
       <div id="screens">
-        {screens.map((s) => {
+        {placed.map((s) => {
           const wallpaper = find(view.showing[s.index]);
           const { widgets } = view.layouts[s.index] ?? { widgets: [] };
           return (
@@ -88,7 +89,7 @@ export function Home(props: {
             {screens.length > 1 && (
               <Chips
                 label="Put wallpapers on"
-                options={screens.map((s) => [s.index, `On ${s.label}`] as [number, string])}
+                options={placed.map((s) => [s.index, `On ${s.label}`] as [number, string])}
                 value={target}
                 onPick={setPicked}
               />
