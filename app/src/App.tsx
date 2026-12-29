@@ -64,6 +64,8 @@ export default function App() {
 
   const screen = view?.screens[picked] ? picked : 0;
   const draft = drafts.get(screen);
+  const waiting = drafts.size > 0;
+  useEffect(() => void api.holdUpdate(waiting), [waiting]);
   const wallpapers = useMemo(() => items[WALLPAPERS] && inOrder(items[WALLPAPERS]), [items]);
   const shown = draft?.wallpaper ?? view?.showing[screen];
   const now = wallpapers?.find((i) => i.id === shown);

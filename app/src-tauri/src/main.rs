@@ -10,6 +10,7 @@ mod sets;
 mod store;
 mod subscribe;
 mod system;
+mod update;
 mod workshop;
 
 use std::collections::BTreeMap;
@@ -460,6 +461,12 @@ fn set_startup(app: AppHandle, on: bool) -> Reply<()> {
     if on { auto.enable() } else { auto.disable() }.map_err(|e| e.to_string())
 }
 
+/// A new version waits while the editor has changes that aren't on the desktop yet.
+#[tauri::command]
+fn hold_update(hold: tauri::State<update::Hold>, on: bool) {
+    hold.0.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 // ---------- tools, profiles and undo ----------
 
 #[tauri::command]
@@ -609,6 +616,7 @@ fn main() {
     if let Some(code) = subscribe::run_as_helper() {
         std::process::exit(code);
     }
+    update::wait_for_old();
     let mut engine = Engine::open_default().expect("could not open the settings folder");
     let store = Store::open(engine.dir().join("widgets.json"));
     let photos = store.photos();
@@ -628,6 +636,7 @@ fn main() {
         .manage(shared)
         .manage(Downloads::default())
         .manage(Measured::default())
+        .manage(update::Hold::default())
         .setup(move |app| {
             for photo in &photos {
                 let _ = app.asset_protocol_scope().allow_file(photo);
@@ -638,6 +647,12 @@ fn main() {
             }
             overlays::run(app.handle().clone());
             scenes::run(app.handle().clone());
+            update::run(app.handle().clone());
+            // The app may have moved to another folder since this was turned on.
+            let auto = app.autolaunch();
+            if !cfg!(debug_assertions) && auto.is_enabled().unwrap_or(false) {
+                let _ = auto.enable();
+            }
             // Wallpaper Engine forgets about muting when it restarts.
             if app.state::<Shared>().store().settings().muted {
                 std::thread::spawn(|| wallpaper::mute(true));
@@ -647,6 +662,8 @@ fn main() {
         .on_window_event(|window, event| {
             // Closing the main window frees its memory. The widgets go on; Quit is in the tray.
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
+                // Changes that weren't used are gone with the window.
+                window.state::<update::Hold>().0.store(false, std::sync::atomic::Ordering::Relaxed);
                 measure_later(window.app_handle().clone());
             }
         })
@@ -684,6 +701,7 @@ fn main() {
             change_wallpaper,
             get_startup,
             set_startup,
+            hold_update,
             get_state,
             list_items,
             apply_wallpaper,

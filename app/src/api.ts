@@ -171,6 +171,8 @@ export const api = {
   games: () => invoke<Game[]>("steam_games"),
   playGame: (id: string) => invoke<void>("play_game", { id }),
   openPrograms: () => invoke<string[]>("open_programs"),
+  /** Keep a new version waiting, because it would lose changes here. */
+  holdUpdate: (on: boolean) => invoke<void>("hold_update", { on }),
   openInSteam: (id: string) => invoke<void>("open_in_steam", { id }),
   getStartup: () => invoke<boolean>("get_startup"),
   setStartup: (on: boolean) => invoke<void>("set_startup", { on }),
