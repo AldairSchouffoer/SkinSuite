@@ -75,9 +75,9 @@ export const Library = memo(function Library(props: {
 
   return (
     <section id="library" aria-label="Wallpapers">
-      <header>
+      <header data-tauri-drag-region>
         <button onClick={props.onBack}>Back</button>
-        <h1>Library</h1>
+        <h1 data-tauri-drag-region>Library</h1>
         <input
           type="search"
           autoFocus

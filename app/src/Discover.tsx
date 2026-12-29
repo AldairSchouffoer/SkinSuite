@@ -89,9 +89,9 @@ export function Discover(props: {
 
   return (
     <div id="discover">
-      <header>
+      <header data-tauri-drag-region>
         <button onClick={props.onBack}>Back</button>
-        <h1>Discover</h1>
+        <h1 data-tauri-drag-region>Discover</h1>
         <form
           onSubmit={(e) => {
             e.preventDefault();

@@ -240,9 +240,9 @@ export function Maker(props: {
 
   return (
     <main id="maker">
-      <header>
+      <header data-tauri-drag-region>
         <strong>Make your own widget</strong>
-        <div className="gap" />
+        <div className="gap" data-tauri-drag-region />
         <button className="step plain" aria-label="Undo widget change" disabled={!props.canUndo} onClick={() => props.onStep("undo")}>
           ↶
         </button>
@@ -308,7 +308,7 @@ export function Maker(props: {
         )}
         {layer ? (
           <>
-            <h1>{LAYERS[layer.kind].name}</h1>
+            <h1 data-tauri-drag-region>{LAYERS[layer.kind].name}</h1>
             {[...LAYERS[layer.kind].fields, ...PLACE].map((f) =>
               input(f, layer, (key, value) => patch(layer.id, { [key]: value }, `${layer.id} ${key}`)),
             )}
@@ -331,7 +331,7 @@ export function Maker(props: {
           </>
         ) : (
           <>
-            <h1>The whole widget</h1>
+            <h1 data-tauri-drag-region>The whole widget</h1>
             {WHOLE.map((f) => input(f, cfg, (key, value) => onChange({ [key]: value }, `${widget.id} ${key}`)))}
           </>
         )}

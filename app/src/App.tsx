@@ -459,9 +459,8 @@ export default function App() {
     <>
       {page === "home" && (
         <main className="page">
-          <header>
-            <strong id="brand">Widgetengine</strong>
-            <div className="gap" />
+          <header data-tauri-drag-region>
+                        <div className="gap" data-tauri-drag-region />
             <button onClick={() => open("library")}>Library</button>
             <button onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
               Discover
@@ -532,11 +531,11 @@ export default function App() {
 
       {page === "editor" && (
         <main id="editor">
-          <header>
+          <header data-tauri-drag-region>
             {screens.length > 1 && (
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
             )}
-            <div className="gap" />
+            <div className="gap" data-tauri-drag-region />
             <button
               className="step plain"
               aria-label="Undo widget change"

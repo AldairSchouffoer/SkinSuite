@@ -610,6 +610,9 @@ fn open_main(app: &AppHandle) -> tauri::Result<()> {
         .title("Widgetengine")
         .inner_size(1360.0, 840.0)
         .min_inner_size(1040.0, 640.0)
+        // The app draws its own small buttons, so there is no title bar.
+        .decorations(false)
+        .maximized(true)
         .build()?;
     Ok(())
 }
