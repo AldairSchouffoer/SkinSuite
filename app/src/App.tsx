@@ -638,6 +638,14 @@ export default function App() {
                   stage.draw();
                   save();
                 }}
+                presets={settings?.presets ?? []}
+                onPresets={(presets) => void api.saveSettings({ presets }).catch((e) => setToast({ text: String(e) }))}
+                onPreset={(cfg) => {
+                  widget.cfg = cfg;
+                  stage.draw();
+                  save();
+                }}
+                onError={(text) => setToast({ text })}
                 onStyleAll={() => {
                   for (const other of stage.widgets)
                     if (other !== widget) copyLook(other.cfg, widget.cfg);

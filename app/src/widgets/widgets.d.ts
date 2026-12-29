@@ -42,6 +42,7 @@ export type WidgetKind = {
 };
 
 export const FONTS: Record<string, [family: string, label: string]>;
+export function isColor(color: unknown): boolean;
 export function familyOf(font: unknown): string;
 export function pickNow(count: number, minutes: string | number, now: Date): number;
 export function full(widget: Pick<Widget, "type" | "cfg">): WidgetConfig;

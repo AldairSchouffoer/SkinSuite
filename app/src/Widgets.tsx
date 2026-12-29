@@ -5,9 +5,12 @@ import { api, type LiveData, type Shortcut, type Widget, type WidgetConfig } fro
 import { EMOJI } from "./emoji";
 import { editor } from "./Preview";
 import { Chips, Switch } from "./ui";
+import { BACK_FIELDS, FILL_FIELDS, filled, SIZE_FIELDS, TEXT_FIELDS } from "./widgets/fields";
 import { LOOKS, lookOf, MATCHES, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
 import { newConfig } from "./widgets/new";
+import { CONTENT, PRESETS, readPreset, withPreset, writePreset, type Preset } from "./widgets/presets";
+import { redraw } from "./widgets/viz.js";
 import { EXAMPLES, fromExample, VALUES } from "./widgets/own.js";
 import { FONTS, full, nameOf, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
 
@@ -103,6 +106,26 @@ function carry(e: React.PointerEvent, kind: string, drop: (middle: [number, numb
   addEventListener("pointercancel", end);
 }
 
+/** Draws a widget in `shot`, as large as fits. */
+function drawSample(shot: HTMLElement, widget: Pick<Widget, "type" | "cfg">, data: LiveData) {
+  const node = document.createElement("div");
+  const body = document.createElement("div");
+  body.className = "body";
+  node.append(body);
+  styleWidget(node, widget, 540, data, editor.stage.wall);
+  fill(body, widget, data, new Date());
+  shot.replaceChildren(node);
+  redraw(node, true);
+  const fit = () => {
+    const by = Math.min(shot.clientWidth / node.offsetWidth, shot.clientHeight / node.offsetHeight);
+    if (by) node.style.fontSize = `${parseFloat(node.style.fontSize) * by}px`;
+  };
+  fit();
+  const observer = new ResizeObserver(fit);
+  observer.observe(shot);
+  return () => observer.disconnect();
+}
+
 function Tile(props: {
   kind: string;
   hour12: boolean;
@@ -113,27 +136,11 @@ function Tile(props: {
   const shot = useRef<HTMLDivElement>(null);
   const { kind, hour12, on } = props;
   useLayoutEffect(() => {
-    const node = document.createElement("div");
-    const body = document.createElement("div");
-    body.className = "body";
-    node.append(body);
     const widget = { type: kind, cfg: { ...newConfig(kind), ...SAMPLE_CONFIG[kind] } };
     setLook(widget.cfg, "plain");
     const ink = "#f3f3f1";
     Object.assign(widget.cfg, { color: ink, accent: ink });
-    styleWidget(node, widget, 540);
-    fill(body, widget, { ...SAMPLE, settings: { ...SAMPLE.settings, hour12 } }, new Date());
-    shot.current!.replaceChildren(node);
-    // Shrink the sample to fit its tile.
-    const fit = () => {
-      const { clientWidth, clientHeight } = shot.current!;
-      const by = Math.min(clientWidth / node.offsetWidth, clientHeight / node.offsetHeight);
-      if (by) node.style.fontSize = `${parseFloat(node.style.fontSize) * by}px`;
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(shot.current!);
-    return () => observer.disconnect();
+    return drawSample(shot.current!, widget, { ...SAMPLE, settings: { ...SAMPLE.settings, hour12 } });
   }, [kind, hour12]);
   const { name } = WIDGETS[kind];
   return (
@@ -198,47 +205,6 @@ export function Gallery(props: {
 
 // ---------- inspector ----------
 
-const TEXT_FIELDS: Field[] = [
-  { key: "font", label: "Font", type: "font" },
-  { key: "weight", label: "Thickness", type: "range", min: 100, max: 900, step: 100, start: 500 },
-  { key: "spacing", label: "Space between letters", type: "range", min: -10, max: 40, start: 0 },
-  { key: "italic", label: "Italic", type: "toggle" },
-  { key: "caps", label: "Capitals", type: "toggle" },
-];
-const filled = (c: WidgetConfig) => c.back === "color" || c.back === "gradient";
-/** What is behind a widget. */
-export const FILL_FIELDS: Field[] = [
-  {
-    key: "back",
-    label: "Background",
-    type: "choice",
-    options: [["style", "From the style"], ["none", "See-through"], ["color", "Color"], ["gradient", "Gradient"]],
-    start: "style",
-  },
-  { key: "backColor", label: "Background color", type: "color", start: "#1b1c1f", when: filled },
-  { key: "backColor2", label: "Second color", type: "color", start: "#5a3a8c", when: (c) => c.back === "gradient" },
-  { key: "backTurn", label: "Direction", type: "range", min: 0, max: 360, start: 135, unit: "°", when: (c) => c.back === "gradient" },
-  { key: "backSee", label: "Background strength", type: "range", min: 0, max: 100, start: 100, unit: "%", when: filled },
-];
-export const BACK_FIELDS: Field[] = [
-  { key: "corner", label: "Round corners", type: "range", min: 0, max: 60, start: 4 },
-  { key: "pad", label: "Space inside", type: "range", min: 0, max: 60, start: 11 },
-  { key: "border", label: "Border", type: "range", min: 0, max: 20, start: 0 },
-  { key: "borderColor", label: "Border color", type: "color", start: "#ffffff", when: (c) => !!c.border },
-  {
-    key: "shadow",
-    label: "Shadow",
-    type: "select",
-    options: [["", "From the style"], ["none", "None"], ["soft", "Soft"], ["strong", "Strong"], ["glow", "Glow in the accent color"]],
-    start: "",
-  },
-];
-const SIZE_FIELDS: Field[] = [
-  { key: "scale", label: "Size", type: "range", min: 30, max: 500, unit: "%" },
-  { key: "opacity", label: "Opacity", type: "range", min: 10, max: 100, unit: "%" },
-  { key: "turn", label: "Turn", type: "range", min: -180, max: 180, unit: "°", start: 0 },
-];
-
 const PLACES: [string, number | null, number | null][] = [
   ["Left", 0, null],
   ["Center", 0.5, null],
@@ -279,6 +245,116 @@ const FIRST = 3;
 /** Stays the same for the next widget. */
 let moreOpen = false;
 
+const TAB = "inspector";
+type Tab = "presets" | "details";
+
+function PresetTile(props: { widget: Widget; preset: Preset; onPick: () => void; onRemove?: () => void }) {
+  const { widget, preset } = props;
+  const shot = useRef<HTMLDivElement>(null);
+  const looks = JSON.stringify(preset);
+  // What the widget shows is part of the picture, but its size isn't.
+  const shows = JSON.stringify({ ...widget.cfg, scale: 0 });
+  useLayoutEffect(() => {
+    const cfg = { ...withPreset(widget, preset), wide: undefined, high: undefined, turn: 0 };
+    const data = editor.stage.data;
+    return drawSample(
+      shot.current!,
+      { type: widget.type, cfg: { ...SAMPLE_CONFIG[widget.type], ...cfg } },
+      { ...SAMPLE, icons: data.icons, media: data.media ?? SAMPLE.media, settings: { ...SAMPLE.settings, hour12: data.settings.hour12 } },
+    );
+  }, [looks, shows]);
+  return (
+    <div className="preset">
+      <button className="tile" aria-label={`Use ${preset.name}`} onClick={props.onPick}>
+        <div className="shot" ref={shot} />
+        <span className="name">
+          <b>{preset.name}</b>
+        </span>
+      </button>
+      {props.onRemove && (
+        <button className="drop" aria-label={`Delete ${preset.name}`} data-hint="Delete this preset. Your widgets keep their look." onClick={props.onRemove} />
+      )}
+    </div>
+  );
+}
+
+/** Ready-made looks for a widget, and your own. */
+function Presets(props: {
+  widget: Widget;
+  own: Preset[];
+  onOwn: (presets: Preset[]) => void;
+  onPick: (cfg: WidgetConfig) => void;
+  onError: (text: string) => void;
+}) {
+  const { widget, own } = props;
+  const [name, setName] = useState("");
+  const mine = own.filter((p) => p.type === widget.type);
+  const now = () => writePreset(widget, name.trim() || `My ${WIDGETS[widget.type].name.toLowerCase()}`);
+  const add = (preset: Preset) =>
+    props.onOwn([...own.filter((p) => p.type !== preset.type || p.name !== preset.name), preset]);
+  const tile = (preset: Preset, yours: boolean) => (
+    <PresetTile
+      key={`${yours}${preset.name}`}
+      widget={widget}
+      preset={preset}
+      onPick={() => props.onPick(withPreset(widget, preset))}
+      onRemove={yours ? () => props.onOwn(own.filter((p) => p !== preset)) : undefined}
+    />
+  );
+  const open = async () => {
+    try {
+      const text = await api.openWidget();
+      if (text === null) return;
+      const found = readPreset(text);
+      if (!found) return props.onError("That file isn't a preset made with Widgetengine.");
+      add(found);
+      if (found.type === widget.type) props.onPick(withPreset(widget, found));
+      else props.onError(`Saved. It is a preset for the ${WIDGETS[found.type].name} widget.`);
+    } catch (e) {
+      props.onError(String(e));
+    }
+  };
+  return (
+    <>
+      <div className="tiles presets">{(PRESETS[widget.type] ?? []).map((p) => tile(p, false))}</div>
+      {mine.length > 0 && (
+        <>
+          <h2>Yours</h2>
+          <div className="tiles presets">{mine.map((p) => tile(p, true))}</div>
+        </>
+      )}
+      <form
+        className="field"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add(now());
+          setName("");
+        }}
+      >
+        <label htmlFor="preset-name">Keep how it looks now as your own preset</label>
+        <div className="row">
+          <input id="preset-name" type="text" placeholder="Name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+          <button data-hint="Only keeps the look. What you wrote, your pictures and your tasks stay out of it.">Save</button>
+        </div>
+      </form>
+      <div className="places two">
+        <button
+          data-hint="Makes a file of how it looks now, to share with someone. Your texts, pictures and tasks aren't in it."
+          onClick={() => {
+            const preset = now();
+            void api.saveWidget(preset.name, JSON.stringify(preset, null, 2)).catch((e) => props.onError(String(e)));
+          }}
+        >
+          Share as a file
+        </button>
+        <button data-hint="Opens a preset someone shared with you." onClick={open}>
+          Open a file
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function Inspector(props: {
   widget: Widget;
   onLook: (id: string) => void;
@@ -293,12 +369,21 @@ export function Inspector(props: {
   onOwnShape: () => void;
   /** Open the page for making your own widget. */
   onMake: () => void;
+  /** Presets someone saved, for every kind of widget. */
+  presets: Preset[];
+  onPresets: (presets: Preset[]) => void;
+  /** Take over all settings of a preset. */
+  onPreset: (cfg: WidgetConfig) => void;
+  onError: (text: string) => void;
   onCopy: () => void;
   onRemove: () => void;
 }) {
   const kind = WIDGETS[props.widget.type];
   const cfg = full(props.widget);
   const [more, setMore] = useState(moreOpen);
+  const has = !!PRESETS[props.widget.type];
+  const [picked, setTab] = useState<Tab>(() => (localStorage.getItem(TAB) === "details" ? "details" : "presets"));
+  const tab = has ? picked : "details";
   const input = (f: Field) =>
     (!f.when || f.when(cfg)) && (
       <FieldInput
@@ -319,6 +404,26 @@ export function Inspector(props: {
           Change its layers
         </button>
       )}
+      {has && (
+        <Chips
+          label="Settings"
+          options={[["presets", "Presets"], ["details", "Details"]] as [Tab, string][]}
+          value={tab}
+          onPick={(to) => {
+            localStorage.setItem(TAB, to);
+            setTab(to);
+          }}
+        />
+      )}
+      {tab === "presets" ? (
+        <>
+          {/* What it shows comes first, such as the pictures or the text. */}
+          {kind.fields.filter((f) => CONTENT.has(f.type) && f.type !== "zone").slice(0, 1).map(input)}
+          {input(SIZE_FIELDS[0])}
+          <Presets widget={props.widget} own={props.presets} onOwn={props.onPresets} onPick={props.onPreset} onError={props.onError} />
+        </>
+      ) : (
+        <>
       <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
       {kind.fields.slice(0, FIRST).map(input)}
       {input(SIZE_FIELDS[0])}
@@ -386,6 +491,8 @@ export function Inspector(props: {
           >
             Copy this look to all widgets
           </button>
+        </>
+      )}
         </>
       )}
       <div className="places two">

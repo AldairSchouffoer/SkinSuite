@@ -1,3 +1,4 @@
+import type { Preset } from "./widgets/presets";
 import type { LyricLine } from "../../crates/core/visualizer/lyrics.js";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -65,6 +66,8 @@ export type Settings = {
   muted: boolean;
   screenMap: Record<number, number>;
   scenes: Scene[];
+  /** Looks of widgets that were saved to use again. */
+  presets: Preset[];
 };
 /** When a set turns on by itself. Times are in minutes of the day, day 0 is Sunday. */
 export type When =

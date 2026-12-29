@@ -10,7 +10,7 @@
 .widget * { box-sizing: border-box; }
 .widget.panel-none { text-shadow: 0 .06em .5em rgb(0 0 0 / .45), 0 0 .12em rgb(0 0 0 / .3); }
 .widget.panel-none svg { filter: drop-shadow(0 .06em .3em rgb(0 0 0 / .4)); }
-.widget button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-shadow: inherit; cursor: pointer; }
+.widget button { min-height: 0; font: inherit; color: inherit; background: none; border: 0; padding: 0; text-shadow: inherit; cursor: pointer; }
 .widget .soft { opacity: .68; }
 .widget .small { font-size: .8em; margin-top: .5em; }
 .widget .accent { color: var(--accent); }

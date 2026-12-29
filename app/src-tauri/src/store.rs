@@ -31,6 +31,8 @@ pub struct Settings {
     pub screen_map: BTreeMap<u32, u32>,
     /// When sets turn on by themselves.
     pub scenes: Vec<Scene>,
+    /// Looks of widgets that were saved to use again. The interface owns their shape.
+    pub presets: Vec<Value>,
 }
 
 impl Default for Settings {
@@ -44,6 +46,7 @@ impl Default for Settings {
             muted: false,
             screen_map: BTreeMap::new(),
             scenes: Vec::new(),
+            presets: Vec::new(),
         }
     }
 }

@@ -17,6 +17,7 @@ export class Stage {
   onSelect?: Options["onSelect"];
   onCommand?: Options["onCommand"];
   widgets: Widget[];
+  data: LiveData;
   nodes: Map<string, HTMLElement>;
   selected: string | null;
   wall?: Wall | null;
