@@ -25,6 +25,8 @@ pub struct Setting {
     pub max: Option<f64>,
     /// The choices of a "combo": label and value.
     pub choices: Vec<(String, Value)>,
+    /// Only counts while this other setting has this value.
+    pub when: Option<(String, String)>,
 }
 
 /// Settings every wallpaper has. 50 is the middle: no change.
@@ -58,9 +60,20 @@ pub(crate) fn read_settings(project: &Value) -> Vec<Setting> {
                 choices: choices
                     .map(|c| (label(c["label"].as_str().unwrap_or_default()), c["value"].clone()))
                     .collect(),
+                when: p["condition"].as_str().and_then(only_when),
             })
         })
         .collect()
+}
+
+/// Reads `mode.value == "own"`. Conditions can be any script, and others are left out.
+fn only_when(condition: &str) -> Option<(String, String)> {
+    let (name, value) = condition.split_once("==")?;
+    let name = name.trim().strip_suffix(".value")?;
+    let value = value.trim_start_matches('=').trim();
+    let inner = value.strip_prefix(['"', '\''])?.strip_suffix(['"', '\''])?;
+    let simple = |text: &str| text.chars().all(|c| c.is_alphanumeric() || "_- ".contains(c));
+    (simple(name) && simple(inner)).then(|| (name.into(), inner.into()))
 }
 
 /// Labels can hold HTML, or the name of a text inside Wallpaper Engine.

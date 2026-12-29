@@ -654,6 +654,10 @@ fn main() {
             for photo in &photos {
                 let _ = app.asset_protocol_scope().allow_file(photo);
             }
+            // Before the wallpapers are listed for the first time.
+            if let Err(error) = widgetengine_core::visualizer::install() {
+                eprintln!("the visualizer wallpapers couldn't be put in Wallpaper Engine: {error}");
+            }
             build_tray(app)?;
             if !std::env::args().any(|a| a == "--hidden") {
                 open_main(app.handle())?;

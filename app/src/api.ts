@@ -24,6 +24,8 @@ export type WallpaperSetting = {
   min: number | null;
   max: number | null;
   choices: [string, unknown][];
+  /** Only counts while this other setting has this value. */
+  when?: [string, string] | null;
 };
 export type Selection = Record<string, string[]>;
 export type Profile = { name: string; items: Selection };

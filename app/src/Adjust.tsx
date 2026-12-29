@@ -115,7 +115,10 @@ export function Adjust(props: {
   };
 
   const basic = settings.filter((s) => s.name in BASIC);
-  const own = settings.filter((s) => !(s.name in BASIC));
+  const own = settings.filter((s) => {
+    const other = s.when && settings.find((o) => o.name === s.when![0]);
+    return !(s.name in BASIC) && (!other || String(other.value) === s.when![1]);
+  });
   const same = settings.every((s) => String(s.value) === String(s.default));
   const input = (s: WallpaperSetting) => (
     <SettingInput

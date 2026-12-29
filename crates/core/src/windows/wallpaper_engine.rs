@@ -137,6 +137,7 @@ pub fn settings(id: &str) -> Result<Vec<Setting>> {
         min: Some(0.0),
         max: Some(100.0),
         choices: Vec::new(),
+        when: None,
     });
     let mut all: Vec<Setting> = basic.chain(read_settings(base.as_ref().unwrap_or(&project))).collect();
     for setting in &mut all {
