@@ -15,7 +15,7 @@ import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
 import { Chips, glide, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
-import { copyLook, setLook } from "./widgets/looks";
+import { copyLook, matchWall, setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
 import { WIDGETS } from "./widgets/widgets.js";
 
@@ -224,12 +224,24 @@ export default function App() {
   const tool = (id: string) => tools?.tools.find((t) => t.id === id);
   const wallpaperTool = tool(WALLPAPERS);
   const useLayout = (id: string) => run("set", () => api.apply("Widget layout", { [SETS]: [id] }));
-  const saveProfile = (name: string) => {
+  const saveProfile = (name: string, own: boolean) => {
     const current = (tools?.tools ?? [])
       .filter((t) => t.active.length > 0 || (t.multiple && t.running))
       .map((t) => [t.id, t.active]);
     const profile = { name, items: Object.fromEntries(current) };
-    return run("profile", () => api.saveProfile(profile), `Saved ${name}`);
+    return run(
+      "profile",
+      async () => {
+        if (own) profile.items[SETS] = [await api.addSet(name, true)];
+        try {
+          await api.saveProfile(profile);
+        } catch (e) {
+          if (own) await api.deleteSet(profile.items[SETS][0]);
+          throw e;
+        }
+      },
+      `Saved ${name}${own ? ". Click Use to give it other widgets" : ""}`,
+    );
   };
 
   // ---------- widgets ----------
@@ -606,6 +618,12 @@ export default function App() {
                 <Gallery
                   hour12={settings?.hour12 ?? false}
                   widgets={stage.widgets}
+                  onMatch={(look) => {
+                    stage.widgets.forEach((w) => matchWall(w, look));
+                    stage.draw();
+                    tell("match", "Widgets match the wallpaper", false);
+                    save(undefined, null);
+                  }}
                   onPick={(kind) => {
                     const on = stage.widgets.filter((w) => w.type === kind).at(-1);
                     if (on) remove(on.id);
@@ -674,6 +692,12 @@ export default function App() {
       {dialog === "profiles" && (
         <ProfilesDialog
           profiles={tools?.profiles ?? []}
+          scenes={settings?.scenes ?? []}
+          now={view?.scene ?? null}
+          onScenes={(scenes) =>
+            void api.saveSettings({ scenes }).catch((e) => setToast({ text: String(e) }))
+          }
+          onDelete={(name) => void run("profile", () => api.deleteProfile(name), `Deleted ${name}`)}
           warnings={tools?.warnings ?? []}
           canRestore={!!tools?.undo}
           busy={!!busy}

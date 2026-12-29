@@ -84,6 +84,15 @@ export function startLive(draw: (data: LiveData) => void) {
     }
   }
 
+  // Playing a game changes the order, but nobody waits for that.
+  let gamesDue = 0;
+  async function refreshGames() {
+    if (Date.now() < gamesDue || document.hidden || !has(["games"])) return;
+    gamesDue = Date.now() + 5 * MINUTE;
+    data.games = await api.games().catch(() => data.games ?? []);
+    draw(data);
+  }
+
   async function loadIcons() {
     const shortcuts = widgets
       .filter((w) => w.type === "shortcuts")
@@ -100,9 +109,11 @@ export function startLive(draw: (data: LiveData) => void) {
   setInterval(refreshSystem, 2000);
   setInterval(refreshMedia, 2000);
   setInterval(refreshWeather, MINUTE);
+  setInterval(refreshGames, MINUTE);
 
-  /** Press a button of the music player. */
+  /** Press a button of the music player, or start a game with "game:<number>". */
   const press = async (button: string) => {
+    if (button.startsWith("game:")) return void api.playGame(button.slice(5)).catch(() => {});
     await api.pressPlayer(button).catch(() => {});
     setTimeout(refreshMedia, 250);
   };
@@ -113,6 +124,7 @@ export function startLive(draw: (data: LiveData) => void) {
     draw(data);
     void refreshWeather();
     void loadIcons();
+    void refreshGames();
     if (firstSystem) void refreshSystem();
     if (!data.media) void refreshMedia();
   };

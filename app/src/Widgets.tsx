@@ -4,7 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type LiveData, type Shortcut, type Widget, type WidgetConfig } from "./api";
 import { EMOJI } from "./emoji";
 import { Chips, Switch } from "./ui";
-import { LOOKS, lookOf, setLook, SWATCH } from "./widgets/looks";
+import { LOOKS, lookOf, MATCHES, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
 import { newConfig } from "./widgets/new";
 import { FONTS, full, WIDGETS, ZONES, type Field } from "./widgets/widgets.js";
@@ -35,6 +35,12 @@ const SAMPLE: LiveData = {
     mem: { used: 0.55, total: 32 * GB, free: 14 * GB },
     disk: { used: 0.7, free: 280 * GB },
   },
+  games: ["#7a4fd0", "#c8553d", "#2f7f6f", "#b98a1f", "#3b6fb5"].map((color, i) => ({
+    id: String(i),
+    name: "Game",
+    played: 0,
+    cover: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 3"><path fill="${color}" d="M0 0h2v3H0z"/><path fill="#fff" opacity=".25" d="M0 3l2-2v2z"/></svg>`)}`,
+  })),
   media: {
     title: "Your song",
     artist: "Spotify and others",
@@ -97,8 +103,23 @@ export function Gallery(props: {
   hour12: boolean;
   widgets: Widget[];
   onPick: (kind: string) => void;
+  /** Give all widgets the wallpaper's colours. */
+  onMatch: (look: string) => void;
 }) {
   return (
+    <>
+    {props.widgets.length > 0 && (
+      <div className="field">
+        <span>Match all widgets to the wallpaper</span>
+        <div className="places">
+          {MATCHES.map(([id, name]) => (
+            <button key={id} onClick={() => props.onMatch(id)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
     <div className="tiles">
       {Object.keys(WIDGETS).map((kind) => (
         <Tile
@@ -110,6 +131,7 @@ export function Gallery(props: {
         />
       ))}
     </div>
+    </>
   );
 }
 

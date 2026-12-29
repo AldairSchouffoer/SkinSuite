@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type Place, type Profile, type View } from "./api";
+import { api, type Place, type Profile, type Scene, type View } from "./api";
+import { SceneEditor, whenText } from "./Scenes";
 import { Chips, Dialog, Switch } from "./ui";
 import { searchPlace } from "./weather";
 
@@ -139,46 +140,99 @@ export function ProfilesDialog(props: {
   warnings: string[];
   canRestore: boolean;
   busy: boolean;
+  /** When sets turn on by themselves. */
+  scenes: Scene[];
+  /** The set that is on by itself. */
+  now: string | null;
+  onScenes: (scenes: Scene[]) => void;
+  onDelete: (name: string) => void;
   onApply: (profile: Profile) => void;
-  onSave: (name: string) => Promise<boolean>;
+  /** `own` gives it a copy of the widgets, so changing them there changes nothing else. */
+  onSave: (name: string, own: boolean) => Promise<boolean>;
   onRestore: () => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
+  const [own, setOwn] = useState(true);
+  const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const { scenes } = props;
   return (
     <Dialog title="Your sets" onClose={props.onClose}>
       <p className="note-line">
         A set remembers the wallpaper on each screen, your widget layout and your Rainmeter skins.
+        It can turn on by itself at a time of day, or while an app or game is open. After that,
+        what you had before comes back.
       </p>
-      {props.profiles.map((p) => (
-        <div className="row" key={p.name}>
-          <span className="name">{p.name}</span>
-          <button disabled={props.busy} aria-label={`Use ${p.name}`} onClick={() => props.onApply(p)}>
-            Use
-          </button>
-        </div>
-      ))}
+      {props.profiles.map((p) => {
+        const when = scenes.find((s) => s.set === p.name)?.when ?? null;
+        return (
+          <div className="set" key={p.name}>
+            <div className="row">
+              <span className="name">
+                {p.name}
+                <small>
+                  {props.now === p.name && "On now. "}
+                  {whenText(when)}
+                </small>
+              </span>
+              <button
+                className="plain"
+                aria-expanded={open === p.name}
+                aria-label={`When ${p.name} turns on`}
+                onClick={() => setOpen(open === p.name ? null : p.name)}
+              >
+                Change
+              </button>
+              <button disabled={props.busy} aria-label={`Use ${p.name}`} onClick={() => props.onApply(p)}>
+                Use
+              </button>
+            </div>
+            {open === p.name && (
+              <div className="when">
+                <SceneEditor
+                  when={when}
+                  onChange={(next) => {
+                    const others = scenes.filter((s) => s.set !== p.name);
+                    props.onScenes(next ? [...others, { set: p.name, when: next }] : others);
+                  }}
+                />
+                <button
+                  className="danger"
+                  onBlur={() => setDeleting(null)}
+                  onClick={() => (deleting === p.name ? props.onDelete(p.name) : setDeleting(p.name))}
+                >
+                  {deleting === p.name ? `Really delete ${p.name}?` : "Delete this set"}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
       {props.warnings.map((w) => (
         <p className="note-line" key={w}>
           {w}
         </p>
       ))}
       <form
-        className="row"
+        className="field"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (name.trim() && (await props.onSave(name.trim()))) setName("");
+          if (name.trim() && (await props.onSave(name.trim(), own))) setName("");
         }}
       >
-        <input
-          type="text"
-          aria-label="Set name"
-          placeholder="Name for the current setup"
-          maxLength={60}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button disabled={props.busy || !name.trim()}>Save</button>
+        <div className="row">
+          <input
+            type="text"
+            aria-label="Set name"
+            placeholder="Name for the current setup"
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button disabled={props.busy || !name.trim()}>Save</button>
+        </div>
+        <Switch label="Give it its own copy of my widgets" checked={own} onChange={setOwn} />
       </form>
       <button disabled={props.busy || !props.canRestore} onClick={props.onRestore}>
         Restore original wallpaper, widget layout and skins
@@ -290,7 +344,10 @@ export function HelpDialog(props: { onClose: () => void }) {
           "Apply" or "Done".
         </li>
         <li>Use "Arrange on desktop" to place widgets on the desktop itself.</li>
-        <li>Save what is on now under Sets on the Home page to come back to it later.</li>
+        <li>
+          Save what is on now under Sets on the Home page. A set can turn on by itself at a time of
+          day, or while an app or game is open.
+        </li>
       </ol>
       <dl className="keys">
         {KEYS.map(([keys, what]) => (

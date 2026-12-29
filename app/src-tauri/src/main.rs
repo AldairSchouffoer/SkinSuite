@@ -4,6 +4,7 @@ mod fonts;
 mod icon;
 mod media;
 mod overlays;
+mod scenes;
 mod search;
 mod sets;
 mod store;
@@ -25,6 +26,7 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use widgetengine_core::wallpaper::{self, Setting, Values};
+use widgetengine_core::games::{self, Game};
 use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
 
 use overlays::{Overlays, Screen, Spot};
@@ -88,6 +90,8 @@ struct View {
     sets: Vec<SetName>,
     /// Id of the set on the desktop.
     set: String,
+    /// The set that turned on by itself.
+    scene: Option<String>,
 }
 
 fn view(app: &AppHandle) -> View {
@@ -98,6 +102,7 @@ fn view(app: &AppHandle) -> View {
         settings: store.settings().clone(),
         sets: store.sets(),
         set: store.set().to_string(),
+        scene: store.scene().map(|s| s.set.clone()),
         showing: screens
             .iter()
             .filter_map(|s| Some((s.index, store.showing(s.index)?.clone())))
@@ -295,6 +300,30 @@ async fn launch(app: AppHandle, target: String) -> Reply<()> {
 }
 
 #[tauri::command]
+async fn steam_games(app: AppHandle) -> Reply<Vec<Game>> {
+    let games = background(games::games).await?.map_err(|e| e.to_string())?;
+    let scope = app.asset_protocol_scope();
+    for cover in games.iter().filter_map(|g| g.cover.as_ref()) {
+        scope.allow_file(cover).map_err(|e| e.to_string())?;
+    }
+    Ok(games)
+}
+
+#[tauri::command]
+async fn play_game(app: AppHandle, id: String) -> Reply<()> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("that isn't a game".into());
+    }
+    app.opener().open_url(format!("steam://rungameid/{id}"), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The programs with a window open, to choose one for a scene.
+#[tauri::command]
+async fn open_programs() -> Reply<Vec<String>> {
+    background(scenes::open_programs).await
+}
+
+#[tauri::command]
 async fn open_in_steam(app: AppHandle, id: String) -> Reply<()> {
     workshop::open(&app, &id)
 }
@@ -429,6 +458,15 @@ async fn save_profile(app: AppHandle, profile: Profile) -> Reply<()> {
     with_engine(&app, move |e| e.save_profile(&profile)).await
 }
 
+#[tauri::command]
+async fn delete_profile(app: AppHandle, name: String) -> Reply<()> {
+    let set = name.clone();
+    with_engine(&app, move |e| e.delete_profile(&name)).await?;
+    app.state::<Shared>().store().forget_scenes(&set);
+    emit_state(&app, None);
+    Ok(())
+}
+
 // ---------- start ----------
 
 pub fn show_main(app: &AppHandle) {
@@ -546,6 +584,7 @@ fn main() {
                 open_main(app.handle())?;
             }
             overlays::run(app.handle().clone());
+            scenes::run(app.handle().clone());
             // Wallpaper Engine forgets about muting when it restarts.
             if app.state::<Shared>().store().settings().muted {
                 std::thread::spawn(|| wallpaper::mute(true));
@@ -576,6 +615,9 @@ fn main() {
             press_player,
             pick_shortcuts,
             launch,
+            steam_games,
+            play_game,
+            open_programs,
             open_in_steam,
             search_workshop,
             download_wallpaper,
@@ -591,7 +633,8 @@ fn main() {
             apply_wallpaper,
             apply,
             restore_original,
-            save_profile
+            save_profile,
+            delete_profile
         ])
         .build(tauri::generate_context!())
         .expect("could not start Widgetengine")

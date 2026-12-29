@@ -156,14 +156,20 @@ struct Install {
     sources: Vec<(&'static str, PathBuf)>,
 }
 
-fn install() -> Result<Install> {
+/// Steam's folder, and the `steamapps` folder of every library.
+pub fn steam() -> Result<(PathBuf, Vec<PathBuf>)> {
     let steam: String = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey("Software\\Valve\\Steam")
         .and_then(|k| k.get_value("SteamPath"))
         .map_err(|_| Error::NotInstalled(NAME))?;
     let vdf = fs::read(Path::new(&steam).join("steamapps/libraryfolders.vdf"))?;
-    let libraries: Vec<PathBuf> =
+    let libraries =
         steam_libraries(&decode(&vdf)).into_iter().map(|l| Path::new(&l).join("steamapps")).collect();
+    Ok((steam.into(), libraries))
+}
+
+fn install() -> Result<Install> {
+    let (_, libraries) = steam()?;
     let dir = libraries
         .iter()
         .map(|l| l.join("common").join("wallpaper_engine"))

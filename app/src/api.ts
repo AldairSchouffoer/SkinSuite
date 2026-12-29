@@ -61,7 +61,16 @@ export type Settings = {
   live: boolean;
   muted: boolean;
   screenMap: Record<number, number>;
+  scenes: Scene[];
 };
+/** When a set turns on by itself. Times are in minutes of the day, day 0 is Sunday. */
+export type When =
+  | { kind: "time"; from: number; until: number; days: number[] }
+  /** "steam" for any Steam game, a game's number, or a program like "code.exe". */
+  | { kind: "app"; app: string };
+export type Scene = { set: string; when: When };
+/** A Steam game on this PC. */
+export type Game = { id: string; name: string; played: number; cover: string | null };
 export type Screen = { index: number; label: string; width: number; height: number };
 export type View = {
   settings: Settings;
@@ -71,6 +80,8 @@ export type View = {
   sets: { id: string; name: string }[];
   /** Id of the set on the desktop. */
   set: string;
+  /** The set (of everything) that turned on by itself. */
+  scene: string | null;
 };
 export type Shortcut = { path: string; name: string };
 /** What a music player is playing. */
@@ -95,6 +106,7 @@ export type LiveData = {
   weatherError?: string | null;
   sys?: unknown;
   media?: Playing | null;
+  games?: Game[];
   sample?: boolean;
 };
 
@@ -105,6 +117,7 @@ export const api = {
   applyWallpaper: (screen: number, id: string) =>
     invoke<Outcome[]>("apply_wallpaper", { screen, id }),
   restoreOriginal: () => invoke<Outcome[]>("restore_original"),
+  deleteProfile: (name: string) => invoke<void>("delete_profile", { name }),
   saveProfile: (profile: Profile) => invoke<void>("save_profile", { profile }),
 
   view: () => invoke<View>("get_view"),
@@ -139,6 +152,9 @@ export const api = {
   wallpaperSettings: (id: string) => invoke<WallpaperSetting[]>("wallpaper_settings", { id }),
   changeWallpaper: (screen: number, id: string, values: Record<string, unknown>, keep: boolean) =>
     invoke<void>("change_wallpaper", { screen, id, values, keep }),
+  games: () => invoke<Game[]>("steam_games"),
+  playGame: (id: string) => invoke<void>("play_game", { id }),
+  openPrograms: () => invoke<string[]>("open_programs"),
   openInSteam: (id: string) => invoke<void>("open_in_steam", { id }),
   getStartup: () => invoke<boolean>("get_startup"),
   setStartup: (on: boolean) => invoke<void>("set_startup", { on }),

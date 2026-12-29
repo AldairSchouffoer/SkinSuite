@@ -195,6 +195,11 @@ impl Engine {
         write_atomic(&path, &toml::to_string_pretty(profile)?)
     }
 
+    pub fn delete_profile(&self, name: &str) -> Result<()> {
+        let stem = file_stem(name).ok_or_else(|| Error::msg("that set no longer exists"))?;
+        Ok(fs::remove_file(self.dir.join("profiles").join(format!("{stem}.toml")))?)
+    }
+
     fn profiles(&self) -> Result<(Vec<Profile>, Vec<String>)> {
         let dir = self.dir.join("profiles");
         let (mut profiles, mut warnings) = (Vec::new(), Vec::new());

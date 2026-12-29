@@ -41,6 +41,16 @@ pub fn steam_libraries(vdf: &str) -> Vec<String> {
         .collect()
 }
 
+/// The value of the first `"key" "value"` line in one of Steam's own files.
+pub fn vdf_value(vdf: &str, key: &str) -> Option<String> {
+    let start = format!("\"{key}\"");
+    let line = vdf.lines().map(str::trim).find(|l| {
+        l.get(..start.len()).is_some_and(|s| s.eq_ignore_ascii_case(&start))
+    })?;
+    let value = line[start.len()..].trim().strip_prefix('"')?.strip_suffix('"')?;
+    Some(value.replace("\\\"", "\"").replace("\\\\", "\\"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

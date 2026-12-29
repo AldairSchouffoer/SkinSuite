@@ -435,6 +435,27 @@ export const WIDGETS = {
       : '<div class="w-empty">Add apps you open often</div>',
   },
 
+  games: {
+    name: 'Steam games', group: 'PC',
+    defaults: { count: 5, across: 5, order: 'recent', shape: 'covers', names: false, panel: 'dark' },
+    fields: [
+      { key: 'shape', label: 'Show as', type: 'choice', options: [['covers', 'Covers'], ['list', 'List']] },
+      { key: 'order', label: 'Order', type: 'choice', options: [['recent', 'Last played'], ['name', 'By name']] },
+      { key: 'count', label: 'Games', type: 'range', min: 1, max: 24 },
+      { key: 'across', label: 'In a row', type: 'range', min: 1, max: 12, when: (c) => c.shape !== 'list' },
+      { key: 'names', label: 'Show names', type: 'toggle', when: (c) => c.shape !== 'list' },
+    ],
+    html(c, d) {
+      if (!d.games) return '<div class="w-empty">Looking for your Steam games…</div>';
+      const all = c.order === 'name' ? [...d.games].sort((a, b) => a.name.localeCompare(b.name)) : d.games;
+      const some = all.slice(0, Number(c.count) || 5);
+      if (!some.length) return '<div class="w-empty">No Steam games found on this PC</div>';
+      const list = c.shape === 'list';
+      const art = (g) => (g.cover ? `<img src="${esc(d.sample ? g.cover : convertFileSrc(g.cover))}" alt="">` : `<i>${esc(list ? g.name[0] : g.name)}</i>`);
+      return `<div class="games ${list ? 'list' : ''}" style="--across:${Math.min(some.length, Number(c.across) || 5)}">${some.map((g) => `<button data-act="game:${esc(g.id)}" title="Play ${esc(g.name)}">${art(g)}${list || c.names ? `<span>${esc(g.name)}</span>` : ''}</button>`).join('')}</div>`;
+    },
+  },
+
   note: {
     name: 'Note', group: 'Personal',
     defaults: { text: 'Write anything here', font: 'caveat', align: 'left', width: 16 },

@@ -175,3 +175,16 @@
 .framed span { padding: .55em 0; font: 1.500em/1.2 Caveat, cursive; text-align: center; white-space: normal; }
 .photo-empty { display: grid; place-items: center; height: 9em; border: .12em dashed currentColor; border-radius: .8em; }
 .t-web iframe { display: block; border: 0; border-radius: .6em; }
+
+/* Steam games */
+.games { display: grid; grid-template-columns: repeat(var(--across), 5.4em); gap: .7em; }
+.games button { display: grid; gap: .35em; text-align: center; }
+.games img, .games i { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .3em; }
+.games i { display: grid; place-items: center; padding: .4em; overflow: hidden; background: rgb(127 127 127 / .3); font-size: .85em; font-style: normal; font-weight: 600; }
+.games span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85em; }
+.games.list { grid-template-columns: auto; gap: .5em; }
+.games.list button { display: flex; align-items: center; gap: .7em; text-align: left; }
+.games.list :is(img, i) { flex: none; width: 1.7em; font-size: 1em; padding: 0; }
+.games.list span { max-width: 18em; font-size: 1em; }
+.games img { transition: scale .2s; }
+.games button:hover img { scale: 1.04; }

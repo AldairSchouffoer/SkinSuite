@@ -39,6 +39,18 @@ export function setLook(cfg: WidgetConfig, id: string) {
   Object.assign(cfg, { look: id, font, color, accent });
 }
 
+/** Ways to make every widget go with the wallpaper. They change along with it. */
+export const MATCHES: [id: string, name: string][] = [["plain", "Clear"], ["tint", "Tinted"], ["dark", "Dark"]];
+
+/** Give a widget the colours of the wallpaper. Its font stays. */
+export function matchWall(widget: { type: string; cfg: WidgetConfig }, id: string) {
+  const { cfg } = widget;
+  const { font } = cfg;
+  // A picture or sticker needs no background.
+  setLook(cfg, ["photo", "sticker"].includes(widget.type) ? "plain" : id);
+  Object.assign(cfg, { font, follow: true });
+}
+
 /** The background of a style's button in the lists of styles. */
 export const SWATCH: Record<string, string> = {
   plain: "transparent",
