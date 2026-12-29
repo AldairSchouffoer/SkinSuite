@@ -28,6 +28,8 @@ export class Stage {
     root.addEventListener('pointerleave', () => this.away());
     const tick = () => {
       this.draw();
+      if (!this.edit && !document.hidden && !document.body.classList.contains('quiet'))
+        for (const w of this.widgets) WIDGETS[w.type]?.alive?.(this.nodes.get(w.id).firstChild);
       setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
     };
     tick();
@@ -273,7 +275,8 @@ export class Stage {
     if (!w) return;
     if (hit.dataset.launch) return this.onCommand?.('launch', hit.dataset.launch);
     if (hit.dataset.act) {
-      const { act } = WIDGETS[w.type];
+      const { act, play } = WIDGETS[w.type];
+      if (play) return play(hit);
       if (!act) return this.onCommand?.('press', hit.dataset.act);
       const cfg = full(w);
       act(cfg, hit.dataset.act, new Date());

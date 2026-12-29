@@ -47,7 +47,7 @@ export function matchWall(widget: { type: string; cfg: WidgetConfig }, id: strin
   const { cfg } = widget;
   const { font } = cfg;
   // A picture or sticker needs no background.
-  setLook(cfg, ["photo", "sticker"].includes(widget.type) ? "plain" : id);
+  setLook(cfg, ["photo", "sticker", "pet"].includes(widget.type) ? "plain" : id);
   Object.assign(cfg, { font, follow: true });
 }
 

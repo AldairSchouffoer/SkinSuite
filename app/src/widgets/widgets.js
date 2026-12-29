@@ -2,9 +2,11 @@
 // To add one, add an entry here: the gallery, inspector and desktop pick it up on their own.
 
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { HABITS } from './habits.js';
 import { LYRICS } from './lyrics.js';
 import { MUSIC, upgradeMusic } from './music.js';
 import { ownHtml, ownUses } from './own.js';
+import { PET } from './pet.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pad = (n) => String(n).padStart(2, '0');
@@ -514,6 +516,9 @@ export const WIDGETS = {
     html: (c) => `<div class="todo">${c.title ? `<b>${esc(c.title)}</b>` : ''}${c.items.map((t, i) => c.hide && t.done ? '' : `<button data-tick="${i}" class="${t.done ? 'done' : ''}"><i></i><span>${esc(t.text)}</span></button>`).join('') || '<div class="soft">Nothing left</div>'}</div>`,
   },
 
+  habits: HABITS,
+  pet: PET,
+
   photo: {
     name: 'Picture', group: 'Personal', flow: true,
     defaults: { paths: [], every: '60', shape: 'own', width: 16, round: 6, filter: 'none', frame: false, caption: '' },
@@ -558,7 +563,7 @@ export const full = (w) => ({ ...WIDGETS[w.type].defaults, ...w.cfg });
 export const nameOf = (w) => (w.type === 'custom' && String(w.cfg.name ?? '').trim()) || WIDGETS[w.type].name;
 
 /** The kinds of widgets whose data this one needs. */
-export const uses = (w) => (w.type === 'custom' ? ownUses(w.cfg) : [w.type]);
+export const uses = (w) => (w.type === 'custom' ? ownUses(w.cfg) : [w.type, ...(WIDGETS[w.type]?.needs?.(full(w)) ?? [])]);
 
 /** Bring a widget from an older version up to date. */
 export function upgrade(w) {

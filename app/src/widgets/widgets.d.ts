@@ -36,6 +36,12 @@ export type WidgetKind = {
   accent?(config: WidgetConfig, data: LiveData): string | null;
   /** Handles a button on the widget by changing its settings. */
   act?(config: WidgetConfig, what: string, now: Date): void;
+  /** Other kinds whose live data it also uses. */
+  needs?(config: WidgetConfig): string[];
+  /** Called every second while it is on the desktop and can be seen. */
+  alive?(body: Element): void;
+  /** Handles a click that changes nothing. */
+  play?(button: Element): void;
   /** Milliseconds until it shows something else, when that is within a second. */
   due?(config: WidgetConfig, data: LiveData, now: Date): number;
   html(config: WidgetConfig, data: LiveData, now: Date): string;

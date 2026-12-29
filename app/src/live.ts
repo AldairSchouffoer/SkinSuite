@@ -174,6 +174,6 @@ export function startLive(draw: (data: LiveData) => void) {
 let hearing = false;
 /** Ask for the sound only while a visualizer in `root` needs it. */
 export function hearWhenSeen(root: ParentNode) {
-  const on = !document.hidden && !!root.querySelector("[data-viz][data-on]");
+  const on = !document.hidden && !document.body.classList.contains("quiet") && !!root.querySelector("[data-viz][data-on]");
   if (on !== hearing) void api.hearSound((hearing = on)).catch(() => {});
 }

@@ -757,7 +757,7 @@ function NewTask(props: { onAdd: (text: string) => void }) {
   return (
     <input
       type="text"
-      placeholder="Add a task and press Enter"
+      placeholder="Add one and press Enter"
       aria-label="New task"
       value={text}
       onChange={(e) => setText(e.target.value)}

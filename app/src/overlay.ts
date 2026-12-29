@@ -137,6 +137,7 @@ function drawBar() {
 
 await listen<View>("view", (e) => show(e.payload), target);
 await listen<number[]>("sound", (e) => stage.hear(e.payload), target);
+await listen<boolean>("quiet", (e) => document.body.classList.toggle("quiet", e.payload), target);
 await listen("away", () => stage.away(), target);
 await listen<string>(
   "mode",

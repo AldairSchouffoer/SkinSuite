@@ -274,6 +274,7 @@ fn follow_cursor(app: &AppHandle) {
 /// Background upkeep for the life of the app.
 pub fn run(app: AppHandle) {
     std::thread::spawn(move || {
+        let mut quiet = false;
         for tick in 0u64.. {
             follow_cursor(&app);
             if tick % 4 == 0 {
@@ -289,6 +290,12 @@ pub fn run(app: AppHandle) {
             }
             if tick % 40 == 0 {
                 sync(&app);
+                // Nothing on the desktop needs to move behind a full-screen game.
+                let busy = crate::update::busy();
+                if busy != quiet || tick % 1200 == 0 {
+                    quiet = busy;
+                    let _ = app.emit("quiet", quiet);
+                }
             }
             if tick % 600 == 0 {
                 notice_wallpaper(&app);
