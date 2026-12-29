@@ -256,7 +256,10 @@ export default function App() {
       drafts.set(screen, { ...drafts.get(screen), widgets: structuredClone(stage.widgets) });
       return;
     }
-    api.saveLayout(screen, stage.widgets).then(
+    // Nobody tells this window about its own changes, and other pages and screens show them too.
+    const widgets = structuredClone(stage.widgets);
+    setView((v) => v && { ...v, layouts: { ...v.layouts, [screen]: { own: !!v.layouts[screen]?.own, widgets } } });
+    api.saveLayout(screen, widgets).then(
       () => setNote((now) => now && { ...now, saved: true }),
       (e) => setToast({ text: String(e) }),
     );
@@ -329,7 +332,8 @@ export default function App() {
     if (!view) return;
     const { own, widgets: saved } = view.layouts[screen] ?? { own: false, widgets: [] };
     const widgets = structuredClone(drafts.get(screen)?.widgets ?? saved);
-    stage.set(widgets);
+    // Already there after a change made here. Then leave it alone, because someone may be dragging it.
+    if (JSON.stringify(widgets) !== JSON.stringify(stage.widgets)) stage.set(widgets);
     history.open([view.set, screen, own && view.showing[screen]].join(), widgets);
     // The Home page shows every screen.
     live(view.settings, [...stage.widgets, ...Object.values(view.layouts).flatMap((l) => l.widgets)]);
