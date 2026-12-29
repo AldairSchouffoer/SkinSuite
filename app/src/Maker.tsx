@@ -3,7 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type Widget, type WidgetConfig } from "./api";
 import { editor, liveData } from "./Preview";
-import { BACK_FIELDS, FieldInput } from "./Widgets";
+import { BACK_FIELDS, FieldInput, FILL_FIELDS } from "./Widgets";
 import { fill, styleWidget } from "./widgets/stage.js";
 import { EXAMPLES, fromExample, LAYERS, newLayer, readOwn, VALUES, writeOwn, type Layer } from "./widgets/own.js";
 import type { Field } from "./widgets/widgets.js";
@@ -22,6 +22,7 @@ const WHOLE: Field[] = [
   { key: "accent", label: "Accent color", type: "color", when: (c) => !c.follow },
   { key: "follow", label: "Accent from the wallpaper", type: "toggle" },
   { key: "cut", label: "Cut layers off at its edge", type: "toggle", start: true },
+  ...FILL_FIELDS,
   ...BACK_FIELDS,
 ];
 const tenth = (n: number) => Math.round(n * 10) / 10;
@@ -247,8 +248,8 @@ export function Maker(props: {
         <button className="step plain" aria-label="Redo widget change" disabled={!props.canRedo} onClick={() => props.onStep("redo")}>
           ↷
         </button>
-        <button onClick={() => void load()}>Open a file</button>
-        <button disabled={!layers.length} onClick={() => void share()}>
+        <button data-hint="Open a widget someone shared with you. It replaces this one." onClick={() => void load()}>Open a file</button>
+        <button data-hint="Save this widget, with its pictures, to share it or keep it." disabled={!layers.length} onClick={() => void share()}>
           Save as a file
         </button>
         <button className="primary" onClick={props.onDone}>

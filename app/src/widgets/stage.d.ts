@@ -23,6 +23,10 @@ export class Stage {
   edit: boolean;
   width: number;
   height: number;
+  /** Pixels in this window for one on the screen. */
+  zoom: number;
+  /** The whole screen. */
+  board: HTMLElement;
   resize(width: number, height: number, zoom: number): void;
   setEdit(on: boolean): void;
   set(widgets: Widget[]): void;

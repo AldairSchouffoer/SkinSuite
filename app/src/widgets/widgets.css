@@ -16,7 +16,7 @@
 .widget .accent { color: var(--accent); }
 .w-empty { width: 14em; white-space: normal; opacity: .85; text-wrap: balance; }
 
-.grip { display: none; }
+.grip, .widget .away { display: none; }
 /* Set in the app, over what a style does. */
 .widget.own-weight, .widget.own-weight * { font-weight: var(--weight) !important; }
 .widget.own-spacing, .widget.own-spacing * { letter-spacing: var(--spacing) !important; }
@@ -29,6 +29,12 @@
 .edit .widget:hover, .edit .selected { outline: calc(1.5px * var(--handle)) solid rgb(255 255 255 / .55); outline-offset: calc(5px * var(--handle)); }
 .edit .selected { outline-color: #f3f3f1; }
 .edit .selected .grip { display: block; position: absolute; right: calc(-12px * var(--handle)); bottom: calc(-12px * var(--handle)); width: calc(14px * var(--handle)); height: calc(14px * var(--handle)); border-radius: 50%; background: #f3f3f1; border: calc(2px * var(--handle)) solid #1b1c1f; cursor: nwse-resize; }
+.edit .selected .grip.side { top: calc(50% - 7px * var(--handle)); bottom: auto; cursor: ew-resize; }
+.edit .selected .grip.foot { left: calc(50% - 7px * var(--handle)); right: auto; cursor: ns-resize; }
+.edit .widget:is(:hover, .selected) > .away { display: block; position: absolute; right: calc(-15px * var(--handle)); top: calc(-15px * var(--handle)); width: calc(22px * var(--handle)); height: calc(22px * var(--handle)); border-radius: 50%; background: #f3f3f1; border: calc(2px * var(--handle)) solid #1b1c1f; cursor: pointer; }
+.edit .widget > .away::before, .edit .widget > .away::after { content: ""; position: absolute; left: 22%; right: 22%; top: calc(50% - 1px * var(--handle)); height: calc(2px * var(--handle)); background: #1b1c1f; rotate: 45deg; }
+.edit .widget > .away::after { rotate: -45deg; }
+.edit .widget > .away:hover { background: #ff8f87; }
 .guide { position: absolute; background: #f3f3f1; z-index: 999; }
 .guide.x { top: 0; bottom: 0; width: calc(1px * var(--handle)); }
 .guide.y { left: 0; right: 0; height: calc(1px * var(--handle)); }
@@ -204,3 +210,22 @@
 .own button svg { width: 100%; height: 100%; }
 .own .own-empty { display: grid; place-items: center; text-align: center; background: rgb(127 127 127 / .3); }
 .own-blank { display: grid; place-items: center; border: .1em dashed currentColor; border-radius: .4em; opacity: .7; }
+
+/* Widgets with their own width or height */
+.is-wide > .body { width: 100%; }
+.is-wide :is(.bar, .zones, .todo, .song, .framed) { width: 100%; min-width: 0; }
+.is-wide .song-side { flex: 1; min-width: 0; width: 100%; }
+.is-wide .song.tall > :is(img, i) { width: 100%; height: auto; aspect-ratio: 1; }
+.is-wide .note { max-width: none !important; }
+.is-wide .todo button { max-width: 100%; }
+.is-wide :is(.rings, .fc:not(.list), .apps, .zones.across) { justify-content: space-between; }
+.is-wide .games:not(.list) { grid-template-columns: repeat(var(--across), minmax(0, 1fr)); }
+.is-wide .games.list span { max-width: none; }
+.is-wide .cal { grid-template-columns: repeat(7, 1fr); }
+.is-wide .cal .today { justify-self: center; width: 2.100em; }
+.is-wide :is(.photo, iframe) { width: 100% !important; }
+.is-high { display: grid; }
+.is-high > .body { display: grid; align-content: space-evenly; min-height: 0; }
+.is-high:is(.t-photo, .t-web) > .body { height: 100%; align-content: stretch; }
+.is-high :is(.photo, iframe) { height: 100% !important; min-height: 0; aspect-ratio: auto; }
+.is-high .framed { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }

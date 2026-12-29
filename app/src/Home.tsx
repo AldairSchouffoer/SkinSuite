@@ -63,6 +63,7 @@ export function Home(props: {
                 </div>
                 <button
                   className="outline"
+                  data-hint="Switch to the next wallpaper in your library."
                   aria-label={`Next wallpaper on ${s.label}`}
                   disabled={!!busy || wallpapers.length < 2}
                   onClick={() => props.onNext(s.index)}

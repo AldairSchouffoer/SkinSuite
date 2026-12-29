@@ -135,6 +135,7 @@ export const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
 
 // ---------- the collection ----------
 
+// `flow` means that what is in it moves along when it gets wider or higher. The others stretch.
 export const WIDGETS = {
   custom: {
     name: 'Make your own', group: 'Personal',
@@ -233,7 +234,7 @@ export const WIDGETS = {
   },
 
   calendar: {
-    name: 'Month', group: 'Time',
+    name: 'Month', group: 'Time', flow: true,
     defaults: { monday: true, title: true, mark: 'round', weekend: false, panel: 'dark' },
     fields: [
       { key: 'monday', label: 'Start week on Monday', type: 'toggle' },
@@ -254,7 +255,7 @@ export const WIDGETS = {
   },
 
   zones: {
-    name: 'World clocks', group: 'Time',
+    name: 'World clocks', group: 'Time', flow: true,
     defaults: { zone1: 'America/New_York', zone2: 'Europe/London', zone3: 'Asia/Tokyo', zone4: '', zone5: '', day: true, across: false, panel: 'dark' },
     fields: [
       ...[1, 2, 3, 4, 5].map((n) => ({ key: `zone${n}`, label: `City ${n}`, type: 'zone' })),
@@ -294,7 +295,7 @@ export const WIDGETS = {
   },
 
   progress: {
-    name: 'Year progress', group: 'Time',
+    name: 'Year progress', group: 'Time', flow: true,
     defaults: { shape: 'bars', day: true, week: false, month: true, year: true, panel: 'dark' },
     fields: [METER, ...[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].map(([key, label]) => ({ key, label, type: 'toggle' }))],
     html(c, d, now) {
@@ -371,7 +372,7 @@ export const WIDGETS = {
   },
 
   forecast: {
-    name: 'Forecast', group: 'Weather',
+    name: 'Forecast', group: 'Weather', flow: true,
     defaults: { days: 5, layout: 'row', rain: false, panel: 'dark' },
     fields: [
       { key: 'days', label: 'Days', type: 'range', min: 2, max: 6 },
@@ -394,7 +395,7 @@ export const WIDGETS = {
   },
 
   media: {
-    name: 'Music', group: 'Music',
+    name: 'Music', group: 'Music', flow: true,
     defaults: { layout: 'wide', cover: true, keys: true, line: true, tint: false, panel: 'dark' },
     fields: [
       { key: 'layout', label: 'Layout', type: 'choice', options: [['wide', 'Wide'], ['tall', 'Big cover'], ['slim', 'One line']] },
@@ -416,7 +417,7 @@ export const WIDGETS = {
   },
 
   system: {
-    name: 'PC status', group: 'PC',
+    name: 'PC status', group: 'PC', flow: true,
     defaults: { shape: 'bars', cpu: true, mem: true, disk: true, panel: 'dark' },
     fields: [METER, { key: 'cpu', label: 'Show processor', type: 'toggle' }, { key: 'mem', label: 'Show memory', type: 'toggle' }, { key: 'disk', label: 'Show drive', type: 'toggle' }],
     html(c, d) {
@@ -433,7 +434,7 @@ export const WIDGETS = {
   },
 
   shortcuts: {
-    name: 'Shortcuts', group: 'PC',
+    name: 'Shortcuts', group: 'PC', flow: true,
     defaults: { items: [], names: true, across: 6, icons: 100, panel: 'dark' },
     fields: [
       { key: 'items', label: 'Apps and files', type: 'shortcuts' },
@@ -447,7 +448,7 @@ export const WIDGETS = {
   },
 
   games: {
-    name: 'Steam games', group: 'PC',
+    name: 'Steam games', group: 'PC', flow: true,
     defaults: { count: 5, across: 5, order: 'recent', shape: 'covers', names: false, panel: 'dark' },
     fields: [
       { key: 'shape', label: 'Show as', type: 'choice', options: [['covers', 'Covers'], ['list', 'List']] },
@@ -468,7 +469,7 @@ export const WIDGETS = {
   },
 
   note: {
-    name: 'Note', group: 'Personal',
+    name: 'Note', group: 'Personal', flow: true,
     defaults: { text: 'Write anything here', font: 'caveat', align: 'left', width: 16 },
     fields: [
       { key: 'text', label: 'Text', type: 'area' },
@@ -494,7 +495,7 @@ export const WIDGETS = {
   },
 
   quote: {
-    name: 'Quote', group: 'Personal',
+    name: 'Quote', group: 'Personal', flow: true,
     defaults: { every: '1440', own: '', align: 'left', width: 16 },
     fields: [
       { key: 'own', label: 'Your own, one on each line', type: 'area', placeholder: 'Leave empty to use ours' },
@@ -521,7 +522,7 @@ export const WIDGETS = {
   },
 
   todo: {
-    name: 'To-do list', group: 'Personal',
+    name: 'To-do list', group: 'Personal', flow: true,
     defaults: { title: 'Today', items: [{ text: 'First thing to do', done: false }], hide: false, panel: 'dark' },
     fields: [
       { key: 'title', label: 'Title', type: 'text' },
@@ -532,7 +533,7 @@ export const WIDGETS = {
   },
 
   photo: {
-    name: 'Picture', group: 'Personal',
+    name: 'Picture', group: 'Personal', flow: true,
     defaults: { paths: [], every: '60', shape: 'own', width: 16, round: 6, filter: 'none', frame: false, caption: '' },
     fields: [
       { key: 'paths', label: 'Pictures', type: 'photos' },
@@ -553,7 +554,7 @@ export const WIDGETS = {
   },
 
   web: {
-    name: 'Web page', group: 'Personal',
+    name: 'Web page', group: 'Personal', flow: true,
     defaults: { url: '', width: 26, height: 16 },
     fields: [
       { key: 'url', label: 'Address (https)', type: 'text', placeholder: 'https://' },

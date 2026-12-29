@@ -185,7 +185,7 @@ export const newLayer = (kind, more) => ({ id: crypto.randomUUID(), kind, x: 1, 
 
 // ---------- files ----------
 
-const STYLE = ['color', 'accent', 'opacity', 'back', 'backColor', 'backSee', 'corner', 'pad', 'border', 'borderColor', 'shadow', 'follow', 'cut'];
+const STYLE = ['color', 'accent', 'opacity', 'back', 'backColor', 'backColor2', 'backTurn', 'backSee', 'corner', 'pad', 'border', 'borderColor', 'shadow', 'follow', 'cut'];
 const plain = (value) => (typeof value === 'string' ? value.slice(0, 2000) : ['number', 'boolean'].includes(typeof value) ? value : undefined);
 const pickFrom = (from, keys) => Object.fromEntries(keys.map((k) => [k, plain(from[k])]).filter(([, v]) => v !== undefined));
 

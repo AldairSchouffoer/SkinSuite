@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, type LiveData, type Shortcut, type Widget, type WidgetConfig } from "./api";
 import { EMOJI } from "./emoji";
+import { editor } from "./Preview";
 import { Chips, Switch } from "./ui";
 import { LOOKS, lookOf, MATCHES, setLook, SWATCH } from "./widgets/looks";
 import { fill, styleWidget } from "./widgets/stage.js";
@@ -57,7 +58,57 @@ const SAMPLE_CONFIG: Record<string, WidgetConfig> = {
   shortcuts: { items: ["Music", "Games", "Files"].map((name) => ({ name, path: "" })) },
 };
 
-function Tile(props: { kind: string; hour12: boolean; on: boolean; onPick: (kind: string) => void }) {
+/** Carry a widget from the gallery to the preview, at the size it will have there. */
+function carry(e: React.PointerEvent, kind: string, drop: (middle: [number, number]) => void) {
+  const { stage } = editor;
+  const [x, y] = [e.clientX, e.clientY];
+  let ghost: HTMLElement | null = null;
+  const over = (ev: PointerEvent) => {
+    const area = stage.board.getBoundingClientRect();
+    const [left, top] = [ev.clientX - area.left, ev.clientY - area.top];
+    return left > 0 && top > 0 && left < area.width && top < area.height ? ([left / stage.zoom, top / stage.zoom] as [number, number]) : null;
+  };
+  const move = (ev: PointerEvent) => {
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) < 5) return;
+      ghost = document.createElement("div");
+      const body = Object.assign(document.createElement("div"), { className: "body" });
+      ghost.append(body);
+      const widget = { type: kind, cfg: { ...newConfig(kind), ...SAMPLE_CONFIG[kind] } };
+      styleWidget(ghost, widget, stage.height * stage.zoom);
+      fill(body, widget, SAMPLE, new Date());
+      ghost.classList.add("carried");
+      document.body.append(ghost);
+    }
+    ghost.style.left = `${ev.clientX - ghost.offsetWidth / 2}px`;
+    ghost.style.top = `${ev.clientY - ghost.offsetHeight / 2}px`;
+    ghost.classList.toggle("lands", !!over(ev));
+  };
+  const end = (ev: PointerEvent) => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", end);
+    removeEventListener("pointercancel", end);
+    if (!ghost) return;
+    ghost.remove();
+    // Letting go above the same tile also counts as a click on it.
+    const ignore = (c: Event) => c.stopPropagation();
+    addEventListener("click", ignore, true);
+    setTimeout(() => removeEventListener("click", ignore, true));
+    const middle = ev.type === "pointerup" && over(ev);
+    if (middle) drop(middle);
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", end);
+  addEventListener("pointercancel", end);
+}
+
+function Tile(props: {
+  kind: string;
+  hour12: boolean;
+  /** How many are on the screen. */
+  on: number;
+  onPick: (kind: string, middle?: [number, number]) => void;
+}) {
   const shot = useRef<HTMLDivElement>(null);
   const { kind, hour12, on } = props;
   useLayoutEffect(() => {
@@ -67,7 +118,7 @@ function Tile(props: { kind: string; hour12: boolean; on: boolean; onPick: (kind
     node.append(body);
     const widget = { type: kind, cfg: { ...newConfig(kind), ...SAMPLE_CONFIG[kind] } };
     setLook(widget.cfg, "plain");
-    const ink = on ? "#1b1c1f" : "#f3f3f1";
+    const ink = "#f3f3f1";
     Object.assign(widget.cfg, { color: ink, accent: ink });
     styleWidget(node, widget, 540);
     fill(body, widget, { ...SAMPLE, settings: { ...SAMPLE.settings, hour12 } }, new Date());
@@ -82,29 +133,35 @@ function Tile(props: { kind: string; hour12: boolean; on: boolean; onPick: (kind
     const observer = new ResizeObserver(fit);
     observer.observe(shot.current!);
     return () => observer.disconnect();
-  }, [kind, hour12, on]);
+  }, [kind, hour12]);
   const { name } = WIDGETS[kind];
   return (
     <button
       className="tile"
-      aria-label={`${on ? "Remove" : "Add"} ${name}`}
-      aria-pressed={on}
+      aria-label={`Add ${name}`}
       onClick={() => props.onPick(kind)}
+      onPointerDown={(e) => e.button === 0 && carry(e, kind, (middle) => props.onPick(kind, middle))}
     >
       <div className="shot" ref={shot} />
       <span className="name">
         <b>{name}</b>
-        {on && <small>On</small>}
+        {on > 0 && <small>{on > 1 ? `${on} on` : "On"}</small>}
       </span>
     </button>
   );
 }
 
-/** Every kind of widget. Clicking one adds it, or removes it when it is on. */
+const MATCH_HINTS: Record<string, string> = {
+  plain: "No background, with the wallpaper's color as accent. Fonts stay as they are.",
+  tint: "A background in the wallpaper's color on every widget. Fonts stay as they are.",
+  dark: "A dark background, with the wallpaper's color as accent. Fonts stay as they are.",
+};
+
+/** Every kind of widget. Click one or drag it to the preview to add it. */
 export function Gallery(props: {
   hour12: boolean;
   widgets: Widget[];
-  onPick: (kind: string) => void;
+  onPick: (kind: string, middle?: [number, number]) => void;
   /** Give all widgets the wallpaper's colours. */
   onMatch: (look: string) => void;
 }) {
@@ -115,20 +172,21 @@ export function Gallery(props: {
         <span>Match all widgets to the wallpaper</span>
         <div className="places">
           {MATCHES.map(([id, name]) => (
-            <button key={id} onClick={() => props.onMatch(id)}>
+            <button key={id} data-hint={MATCH_HINTS[id]} onClick={() => props.onMatch(id)}>
               {name}
             </button>
           ))}
         </div>
       </div>
     )}
+    <p className="note-line">Click a widget to add it, or drag it to its place.</p>
     <div className="tiles">
       {Object.keys(WIDGETS).map((kind) => (
         <Tile
           key={kind}
           kind={kind}
           hour12={props.hour12}
-          on={kind !== "custom" && props.widgets.some((w) => w.type === kind)}
+          on={props.widgets.filter((w) => w.type === kind).length}
           onPick={props.onPick}
         />
       ))}
@@ -146,16 +204,22 @@ const TEXT_FIELDS: Field[] = [
   { key: "italic", label: "Italic", type: "toggle" },
   { key: "caps", label: "Capitals", type: "toggle" },
 ];
-export const BACK_FIELDS: Field[] = [
+const filled = (c: WidgetConfig) => c.back === "color" || c.back === "gradient";
+/** What is behind a widget. */
+export const FILL_FIELDS: Field[] = [
   {
     key: "back",
     label: "Background",
     type: "choice",
-    options: [["style", "From the style"], ["color", "Own color"], ["none", "None"]],
+    options: [["style", "From the style"], ["none", "See-through"], ["color", "Color"], ["gradient", "Gradient"]],
     start: "style",
   },
-  { key: "backColor", label: "Background color", type: "color", start: "#1b1c1f", when: (c) => c.back === "color" },
-  { key: "backSee", label: "Background strength", type: "range", min: 0, max: 100, start: 100, unit: "%", when: (c) => c.back === "color" },
+  { key: "backColor", label: "Background color", type: "color", start: "#1b1c1f", when: filled },
+  { key: "backColor2", label: "Second color", type: "color", start: "#5a3a8c", when: (c) => c.back === "gradient" },
+  { key: "backTurn", label: "Direction", type: "range", min: 0, max: 360, start: 135, unit: "°", when: (c) => c.back === "gradient" },
+  { key: "backSee", label: "Background strength", type: "range", min: 0, max: 100, start: 100, unit: "%", when: filled },
+];
+export const BACK_FIELDS: Field[] = [
   { key: "corner", label: "Round corners", type: "range", min: 0, max: 60, start: 4 },
   { key: "pad", label: "Space inside", type: "range", min: 0, max: 60, start: 11 },
   { key: "border", label: "Border", type: "range", min: 0, max: 20, start: 0 },
@@ -184,8 +248,13 @@ const PLACES: [string, number | null, number | null][] = [
 ];
 
 function Looks(props: { value: string; onPick: (id: string) => void }) {
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = strip.current!.querySelector<HTMLElement>("[aria-pressed=true]");
+    if (on) strip.current!.scrollLeft = on.offsetLeft - strip.current!.offsetLeft - 60;
+  }, []);
   return (
-    <div className="looks" role="group" aria-label="Style">
+    <div className="looks" role="group" aria-label="Style" ref={strip}>
       {LOOKS.map((look) => (
         <button
           key={look.id}
@@ -204,6 +273,11 @@ function Looks(props: { value: string; onPick: (id: string) => void }) {
   );
 }
 
+/** How many of a widget's own settings always show. The rest is under "More options". */
+const FIRST = 3;
+/** Stays the same for the next widget. */
+let moreOpen = false;
+
 export function Inspector(props: {
   widget: Widget;
   onLook: (id: string) => void;
@@ -214,6 +288,8 @@ export function Inspector(props: {
   /** Give every widget this one's style. */
   onStyleAll: () => void;
   onOrder: (front: boolean) => void;
+  /** Forget the width and height someone gave it. */
+  onOwnShape: () => void;
   /** Open the page for making your own widget. */
   onMake: () => void;
   onCopy: () => void;
@@ -221,6 +297,7 @@ export function Inspector(props: {
 }) {
   const kind = WIDGETS[props.widget.type];
   const cfg = full(props.widget);
+  const [more, setMore] = useState(moreOpen);
   const input = (f: Field) =>
     (!f.when || f.when(cfg)) && (
       <FieldInput
@@ -242,49 +319,80 @@ export function Inspector(props: {
         </button>
       )}
       <Looks value={lookOf(props.widget.cfg).id} onPick={props.onLook} />
-      {kind.fields.length > 0 && (
-        <Section title={kind.name} open>
-          {kind.fields.map(input)}
-        </Section>
+      {kind.fields.slice(0, FIRST).map(input)}
+      {input(SIZE_FIELDS[0])}
+      <div className="pair">
+        {input({ key: "color", label: "Text color", type: "color" })}
+        {!cfg.follow && input({ key: "accent", label: "Accent", type: "color" })}
+      </div>
+      {input(FILL_FIELDS[0])}
+      {filled(cfg) && <div className="pair">{FILL_FIELDS.slice(1, 3).map(input)}</div>}
+      {FILL_FIELDS.slice(3).map(input)}
+      {input(BACK_FIELDS[0])}
+      {input(TEXT_FIELDS[0])}
+      <button
+        className="outline"
+        aria-expanded={more}
+        onClick={() => {
+          moreOpen = !more;
+          setMore(!more);
+        }}
+      >
+        {more ? "Fewer options" : "More options"}
+      </button>
+      {more && (
+        <>
+          {kind.fields.length > FIRST && (
+            <Section title={`More for ${kind.name}`} open>
+              {kind.fields.slice(FIRST).map(input)}
+            </Section>
+          )}
+          <Section title="Shape, place and opacity">
+            <p className="note-line">
+              Drag the dots on the side and at the bottom of the widget to change only its width or height.
+            </p>
+            {(cfg.wide || cfg.high) && (
+              <button onClick={props.onOwnShape}>Back to its own width and height</button>
+            )}
+            {SIZE_FIELDS.slice(1).map(input)}
+            <div className="field">
+              <span>Move to</span>
+              <div className="places">
+                {PLACES.map(([label, x, y]) => (
+                  <button key={label} onClick={() => props.onAlign(x, y)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <span>Where widgets overlap</span>
+              <div className="places two">
+                <button onClick={() => props.onOrder(true)}>To the front</button>
+                <button onClick={() => props.onOrder(false)}>To the back</button>
+              </div>
+            </div>
+          </Section>
+          <Section title="Text">
+            {input({ key: "follow", label: "Accent from the wallpaper", type: "toggle" })}
+            {TEXT_FIELDS.slice(1).map(input)}
+          </Section>
+          <Section title="Border, shadow and space">{BACK_FIELDS.slice(1).map(input)}</Section>
+          <button
+            className="outline"
+            data-hint="Gives your other widgets this one's style, colors, font, background, border and shadow. What they show, their size and their place stay the same."
+            onClick={props.onStyleAll}
+          >
+            Copy this look to all widgets
+          </button>
+        </>
       )}
-      <Section title="Size and place" open>
-        {SIZE_FIELDS.map(input)}
-        <div className="field">
-          <span>Move to</span>
-          <div className="places">
-            {PLACES.map(([label, x, y]) => (
-              <button key={label} onClick={() => props.onAlign(x, y)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <span>Where widgets overlap</span>
-          <div className="places two">
-            <button onClick={() => props.onOrder(true)}>To the front</button>
-            <button onClick={() => props.onOrder(false)}>To the back</button>
-          </div>
-        </div>
-      </Section>
-      <Section title="Text and colors" open>
-        <div className="pair">
-          {input({ key: "color", label: "Text color", type: "color" })}
-          {!cfg.follow && input({ key: "accent", label: "Accent", type: "color" })}
-        </div>
-        {input({ key: "follow", label: "Accent from the wallpaper", type: "toggle" })}
-        {TEXT_FIELDS.map(input)}
-      </Section>
-      <Section title="Background, border and shadow">{BACK_FIELDS.map(input)}</Section>
-      <button className="outline" onClick={props.onStyleAll}>
-        Use this style on all widgets
-      </button>
-      <button className="outline" onClick={props.onCopy}>
-        Add another
-      </button>
-      <button className="outline" onClick={props.onRemove}>
-        Remove widget
-      </button>
+      <div className="places two">
+        <button data-hint="Puts a second one like this on the screen, with the same settings." onClick={props.onCopy}>
+          Add another
+        </button>
+        <button onClick={props.onRemove}>Remove widget</button>
+      </div>
     </>
   );
 }

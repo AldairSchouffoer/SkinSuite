@@ -75,7 +75,7 @@ export class Stage {
       let node = this.nodes.get(w.id);
       if (!node) {
         node = document.createElement('div');
-        node.innerHTML = '<div class="body"></div><div class="grip" title="Drag to resize"></div>';
+        node.innerHTML = '<div class="body"></div><div class="grip" title="Drag to resize"></div><div class="grip side" title="Drag to change the width"></div><div class="grip foot" title="Drag to change the height"></div><button class="away" tabindex="-1" aria-label="Remove widget" title="Remove"></button>';
         node.dataset.id = w.id;
         this.nodes.set(w.id, node);
         this.board.append(node);
@@ -84,6 +84,7 @@ export class Stage {
       node.style.zIndex = layer;
       node.classList.toggle('selected', w.id === this.selected);
       fill(node.firstChild, w, this.data, now);
+      shape(node, w);
       // Content can grow after it loads, so keep all of it on the screen.
       // One that grew past the edge gets the usual margin; one placed at the edge stays there.
       const margin = this.height * 0.04;
@@ -100,7 +101,7 @@ export class Stage {
 
   // Plain has no background, so white text turns dark on a light part of the wallpaper.
   ink(node, w) {
-    if (lookOf(w.cfg).id !== 'plain' || w.cfg.color !== LOOK.color || w.cfg.back === 'color') return;
+    if (lookOf(w.cfg).id !== 'plain' || w.cfg.color !== LOOK.color || ['color', 'gradient'].includes(w.cfg.back)) return;
     const x = (node.offsetLeft + node.offsetWidth / 2) / this.width;
     const y = (node.offsetTop + node.offsetHeight / 2) / this.height;
     if (!this.wall?.isLight(x, y)) return;
@@ -112,11 +113,17 @@ export class Stage {
     const node = e.target.closest('.widget');
     if (!node) return this.select(null);
     e.preventDefault();
+    if (e.target.closest('.away')) return this.onCommand?.('remove', node.dataset.id);
     document.activeElement?.blur();   // so arrow keys and Delete act on the widget
     const w = this.widgets.find((x) => x.id === node.dataset.id);
     this.select(w.id);
-    const resizing = e.target.classList.contains('grip');
-    const start = { x: e.clientX, y: e.clientY, left: node.offsetLeft, top: node.offsetTop, scale: w.cfg.scale, w: node.offsetWidth, h: node.offsetHeight };
+    const { classList } = e.target;
+    const resizing = classList.contains('grip');
+    const side = classList.contains('side') ? 'x' : classList.contains('foot') ? 'y' : null;
+    const body = node.firstChild;
+    const font = parseFloat(getComputedStyle(node).fontSize);
+    const angle = ((w.cfg.turn || 0) * Math.PI) / 180;
+    const start = { x: e.clientX, y: e.clientY, left: node.offsetLeft, top: node.offsetTop, scale: w.cfg.scale, wide: w.cfg.wide ?? 100, high: w.cfg.high ?? 100, w: node.offsetWidth, h: node.offsetHeight };
     let moved = false;
     node.setPointerCapture(e.pointerId);
 
@@ -125,7 +132,13 @@ export class Stage {
       const dy = (ev.clientY - start.y) / this.zoom;
       if (!moved && Math.hypot(dx, dy) * this.zoom < 3) return;
       moved = true;
-      if (resizing) {
+      if (side) {
+        // Along the widget itself, also when it is turned.
+        const by = side === 'x' ? dx * Math.cos(angle) + dy * Math.sin(angle) : dy * Math.cos(angle) - dx * Math.sin(angle);
+        const [size, plain, key] = side === 'x' ? [start.w, body.offsetWidth, 'wide'] : [start.h, body.offsetHeight, 'high'];
+        if (WIDGETS[w.type].flow) w.cfg[key] = Math.round(Math.min(120, Math.max(2, (size + by) / font)) * 10) / 10;
+        else w.cfg[key] = Math.round(Math.min(800, Math.max(20, start[key] + (by / plain) * 100)));
+      } else if (resizing) {
         const grow = Math.max((start.w + dx) / start.w, (start.h + dy) / start.h);
         w.cfg.scale = Math.round(Math.min(500, Math.max(30, start.scale * grow)));
       } else {
@@ -250,13 +263,18 @@ export function styleWidget(node, w, screenHeight, data, wall) {
   style.rotate = c.turn ? `${c.turn}deg` : '';
 
   const from = data && WIDGETS[w.type].back?.(c, data);
-  const back = from || (c.back === 'color' && see(isColor(c.backColor) ? c.backColor : '#1b1c1f', c.backSee ?? 100));
+  const fillWith = (color, usual) => see(isColor(color) ? color : usual, c.backSee ?? 100);
+  const own1 = fillWith(c.backColor, '#1b1c1f');
+  const back = from || {
+    color: own1,
+    gradient: `linear-gradient(${Number(c.backTurn ?? 135) || 0}deg, ${own1}, ${fillWith(c.backColor2, '#5a3a8c')})`,
+  }[c.back];
   style.background = back || (c.back === 'none' ? 'none' : '');
   style.backdropFilter = back || c.back === 'none' ? 'none' : '';
   style.boxShadow = c.back === 'none' ? 'none' : '';
   // A background needs some room around the text.
   style.padding = c.pad !== undefined ? `${c.pad / 10}em` : back && look.id === 'plain' ? '1.1em 1.3em' : '';
-  style.borderRadius = c.corner !== undefined ? `${c.corner / 10}em` : '';
+  style.borderRadius = c.corner !== undefined ? `${c.corner / 10}em` : back && look.id === 'plain' ? '.4em' : '';
   style.border = c.border ? `${c.border / 20}em solid ${isColor(c.borderColor) ? c.borderColor : 'currentColor'}` : '';
   style.textShadow = c.shadow ? 'none' : '';
   style.filter = {
@@ -267,6 +285,30 @@ export function styleWidget(node, w, screenHeight, data, wall) {
   }[c.shadow] ?? '';
   // Sizes follow the screen height, so a layout looks the same on any resolution.
   style.fontSize = `${(screenHeight / 60) * (c.scale / 100) * (look.scale / 100)}px`;
+}
+
+/** Its own width and height, when those were changed: in letters for `flow`, otherwise in percent. */
+function shape(node, { type, cfg }) {
+  const { style } = node;
+  const body = node.firstChild;
+  const { flow } = WIDGETS[type];
+  const [wide, high] = [Number(cfg.wide) || 0, Number(cfg.high) || 0];
+  if (flow) {
+    node.classList.toggle('is-wide', !!wide);
+    node.classList.toggle('is-high', !!high);
+    style.boxSizing = 'border-box';
+    style.width = wide ? `${wide}em` : '';
+    // A picture fits any height. The others need at least what they show.
+    const fits = ['photo', 'web'].includes(type);
+    style.height = high && fits ? `${high}em` : '';
+    style.minHeight = high && !fits ? `${high}em` : '';
+    return;
+  }
+  const changed = wide || high;
+  style.boxSizing = 'content-box';
+  body.style.cssText = changed ? `width:max-content;transform-origin:0 0;transform:scale(${(wide || 100) / 100},${(high || 100) / 100})` : '';
+  style.width = changed ? `${(body.offsetWidth * (wide || 100)) / 100}px` : '';
+  style.height = changed ? `${(body.offsetHeight * (high || 100)) / 100}px` : '';
 }
 
 export function fill(body, w, data, now) {

@@ -7,6 +7,7 @@ import { matching } from "./Library";
 import { sized } from "./Discover";
 
 const KEY = "recent";
+const HIDDEN = "recent-hidden";
 const LENGTH = 16;
 const KEPT = 40;
 const load = (): string[] => {
@@ -66,6 +67,11 @@ export function Recent(props: {
   const [found, setFound] = useState<Found[]>([]);
   // The order stays while you pick, so tiles don't jump away.
   const [recent] = useState(load);
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) === "yes");
+  const hide = (on: boolean) => {
+    localStorage.setItem(HIDDEN, on ? "yes" : "no");
+    setHidden(on);
+  };
   const items = props.items ?? [];
   const search = text.trim();
 
@@ -88,6 +94,14 @@ export function Recent(props: {
     : recentFirst(items, recent).slice(0, LENGTH);
   const fresh = found.filter((f) => !items.some((i) => i.id === f.id)).slice(0, 12);
 
+  if (hidden)
+    return (
+      <section id="row" aria-label="Wallpapers">
+        <button className="plain" aria-expanded={false} onClick={() => hide(false)}>
+          Show recent wallpapers
+        </button>
+      </section>
+    );
   return (
     <section id="row" aria-label="Wallpapers">
       <div className="head">
@@ -102,6 +116,9 @@ export function Recent(props: {
         />
         <button className="outline" onClick={props.onAll}>
           All {items.length || ""} wallpapers
+        </button>
+        <button className="plain" aria-expanded data-hint="Hide this row for a larger preview." onClick={() => hide(true)}>
+          Hide
         </button>
       </div>
       <div className="strip">

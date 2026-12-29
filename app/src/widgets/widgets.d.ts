@@ -28,6 +28,8 @@ export type WidgetKind = {
   group: string;
   defaults: Record<string, unknown>;
   fields: Field[];
+  /** Its content moves along with its width and height, instead of stretching. */
+  flow?: boolean;
   /** A background that comes from what the widget shows. */
   back?(config: WidgetConfig, data: LiveData): string | null;
   /** Handles a button on the widget by changing its settings. */

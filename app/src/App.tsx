@@ -14,7 +14,7 @@ import { Maker } from "./Maker";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
-import { Chips, glide, Mute, Switch } from "./ui";
+import { Chips, glide, Hints, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { copyLook, matchWall, setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
@@ -305,8 +305,8 @@ export default function App() {
 
   const place = settings?.place;
   const add = useCallback(
-    (type: string, cfg?: Widget["cfg"]) => {
-      const id = addWidget(stage, type, cfg);
+    (type: string, cfg?: Widget["cfg"], middle?: [number, number]) => {
+      const id = addWidget(stage, type, cfg, middle);
       stage.select(id);
       save(undefined, "added");
       if (WIDGETS[type].group === "Weather" && !place) setDialog("settings");
@@ -444,7 +444,7 @@ export default function App() {
               Discover
             </button>
             {settings && <Mute muted={settings.muted} onChange={setMuted} />}
-            <button className="plain" onClick={() => setDialog("profiles")}>Sets</button>
+            <button className="plain" data-hint="Save your wallpapers and widgets together, and let them switch by themselves." onClick={() => setDialog("profiles")}>Sets</button>
             <button className="plain" onClick={() => setDialog("help")}>Help</button>
             <button className="plain" onClick={() => setDialog("settings")}>Settings</button>
           </header>
@@ -509,7 +509,7 @@ export default function App() {
       {page === "editor" && (
         <main id="editor">
           <header>
-            <button onClick={() => discover("")}>Discover</button>
+            <button data-hint="Find new wallpapers." onClick={() => discover("")}>Discover</button>
             {screens.length > 1 && (
               <Chips label="Screen" options={screens} value={screen} onPick={setScreen} />
             )}
@@ -517,7 +517,7 @@ export default function App() {
             <button
               className="step plain"
               aria-label="Undo widget change"
-              title="Undo widget change (Ctrl+Z)"
+              data-hint="Undo your last widget change (Ctrl+Z)"
               disabled={!history.canUndo}
               onClick={() => step("undo")}
             >
@@ -526,7 +526,7 @@ export default function App() {
             <button
               className="step plain"
               aria-label="Redo widget change"
-              title="Redo widget change (Ctrl+Y)"
+              data-hint="Do it again (Ctrl+Y)"
               disabled={!history.canRedo}
               onClick={() => step("redo")}
             >
@@ -535,6 +535,7 @@ export default function App() {
             {settings && <Mute muted={settings.muted} onChange={setMuted} />}
             <Switch
               label="Live editing"
+              hint="On: changes show on your desktop right away. Off: they wait until you click Apply or Done."
               checked={isLive}
               onChange={(live) =>
                 void api.saveSettings({ live }).catch((e) => setToast({ text: String(e) }))
@@ -542,6 +543,7 @@ export default function App() {
             />
             <button
               className="outline"
+              data-hint="Move and resize the widgets on your desktop itself, at their real size."
               disabled={!!busy}
               onClick={async () => {
                 if (await setDraft(screen)) void api.arrange(screen);
@@ -551,15 +553,15 @@ export default function App() {
             </button>
             {draft && (
               <>
-                <button className="plain" onClick={dropDraft}>
+                <button className="plain" data-hint="Forget the changes that are not on your desktop yet." onClick={dropDraft}>
                   Discard
                 </button>
-                <button className="outline" disabled={!!busy} onClick={() => void setDraft(screen)}>
+                <button className="outline" data-hint="Put your changes on the desktop and keep editing." disabled={!!busy} onClick={() => void setDraft(screen)}>
                   Apply
                 </button>
               </>
             )}
-            <button className="primary" disabled={!!busy} onClick={() => void finish()}>
+            <button className="primary" data-hint="Save everything and go back to the Home page." disabled={!!busy} onClick={() => void finish()}>
               Done
             </button>
           </header>
@@ -637,6 +639,12 @@ export default function App() {
                   save(undefined, "style used on all widgets");
                 }}
                 onMake={() => open("maker")}
+                onOwnShape={() => {
+                  delete widget.cfg.wide;
+                  delete widget.cfg.high;
+                  stage.draw();
+                  save();
+                }}
                 onOrder={(front) => stage.order(front)}
                 onAlign={(x, y) => stage.align(x, y)}
                 onBack={() => stage.select(null)}
@@ -655,14 +663,9 @@ export default function App() {
                     tell("match", "Widgets match the wallpaper", false);
                     save(undefined, null);
                   }}
-                  onPick={(kind) => {
-                    if (kind === "custom") {
-                      add(kind);
-                      return open("maker");
-                    }
-                    const on = stage.widgets.filter((w) => w.type === kind).at(-1);
-                    if (on) remove(on.id);
-                    else add(kind);
+                  onPick={(kind, middle) => {
+                    add(kind, undefined, middle);
+                    if (kind === "custom") open("maker");
                   }}
                 />
                 <div className="field">
@@ -679,12 +682,13 @@ export default function App() {
                       </option>
                     ))}
                   </select>
-                  <button className="outline" onClick={() => setDialog("sets")}>
+                  <button className="outline" data-hint="Make, rename or delete layouts. Each one has its own widgets." onClick={() => setDialog("sets")}>
                     Edit layouts
                   </button>
                 </div>
                 <Switch
                   label="Own widgets for this wallpaper"
+                  hint="Widgets you change now only show with this wallpaper. Other wallpapers keep the shared ones."
                   checked={own}
                   disabled={!view?.showing[screen] || view.set !== "main" || !!draft}
                   onChange={(on) => void setOwn(on)}
@@ -746,6 +750,7 @@ export default function App() {
         />
       )}
       {page !== "discover" && <Downloads />}
+      <Hints />
       <div id="toast" role="status" popover="manual" ref={toastBox}>
         <span>{toast?.text}</span>
         {toast?.undo && <button onClick={toast.undo}>Undo</button>}

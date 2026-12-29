@@ -19,7 +19,7 @@ export const lookOf = (cfg: WidgetConfig): Look => find(cfg.look) ?? find(cfg.pa
 
 /** What can be set on top of a style. */
 export const OWN = [
-  "weight", "italic", "caps", "spacing", "back", "backColor", "backSee",
+  "weight", "italic", "caps", "spacing", "back", "backColor", "backColor2", "backTurn", "backSee",
   "corner", "pad", "border", "borderColor", "shadow", "follow",
 ];
 
