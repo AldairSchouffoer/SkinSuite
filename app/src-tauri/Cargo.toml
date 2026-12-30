@@ -1,5 +1,5 @@
 [package]
-name = "widgetengine-app"
+name = "thunderskin-app"
 version.workspace = true
 edition.workspace = true
 
@@ -17,7 +17,7 @@ serde_json.workspace = true
 sysinfo = { version = "0.36", default-features = false, features = ["system", "disk"] }
 png = "0.17"
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
-widgetengine-core = { path = "../../crates/core" }
+thunderskin-core = { path = "../../crates/core" }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

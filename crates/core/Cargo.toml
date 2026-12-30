@@ -1,5 +1,5 @@
 [package]
-name = "widgetengine-core"
+name = "thunderskin-core"
 version.workspace = true
 edition.workspace = true
 

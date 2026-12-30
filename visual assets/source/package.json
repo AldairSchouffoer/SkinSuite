@@ -1,0 +1,11 @@
+{
+  "name": "thunderskin-portfolio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node wallpapers.mjs && node logo.mjs && node screens.mjs && node images.mjs"
+  },
+  "dependencies": {
+    "puppeteer-core": "^24.0.0"
+  }
+}

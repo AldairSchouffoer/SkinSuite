@@ -409,7 +409,7 @@ export default function App() {
       {page === "home" && (
         <main className="page">
           <header>
-            <strong id="brand">Widgetengine</strong>
+            <strong id="brand">ThunderSkin</strong>
             <div className="gap" />
             <button onClick={() => open("library")}>Library</button>
             <button onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
