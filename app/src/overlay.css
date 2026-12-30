@@ -1,8 +1,8 @@
 @font-face { font-family: Geist; src: url(/fonts/geist.woff2); font-weight: 100 900; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-body.arranging { background: rgb(0 0 0 / .15); box-shadow: inset 0 0 0 3px #f3f3f1; }
+body.arranging { background: rgb(0 0 0 / .15); box-shadow: inset 0 0 0 3px #7de3e3; }
 /* The bar under the desktop while widgets are arranged on it. */
-#tools { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: grid; gap: 10px; width: max-content; max-width: min(1100px, calc(100% - 32px)); padding: 12px; border-radius: 6px; background: #1b1c1f; color: #f3f3f1; font: 15px Geist, "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+#tools { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); display: grid; gap: 10px; width: max-content; max-width: min(1100px, calc(100% - 32px)); padding: 12px; border-radius: 6px; background: #071833; color: #eef8fb; font: 15px Geist, "Segoe UI Variable Text", "Segoe UI", sans-serif; }
 #tools.top { bottom: auto; top: 28px; }
 #tools > * { min-width: 0; }
 #chosen, #bottom { display: flex; align-items: center; gap: 6px; }
@@ -15,9 +15,9 @@ body.arranging { background: rgb(0 0 0 / .15); box-shadow: inset 0 0 0 3px #f3f3
 #tools button:disabled { opacity: .45; cursor: default; }
 #tools button:hover:enabled { filter: brightness(1.15); }
 #tools :focus-visible { outline: 3px solid #8fb8ff; outline-offset: 1px; }
-#tools #kinds button { background: #303338; }
-#tools #kinds [aria-pressed=true] { background: #f3f3f1; color: #1b1c1f; }
+#tools #kinds button { background: #133160; }
+#tools #kinds [aria-pressed=true] { background: #7de3e3; color: #041c3f; }
 #tools #looks button { width: 44px; height: 44px; padding: 0; border: 1px solid #7b7f88; font-size: 17px; }
-#tools #looks [aria-pressed=true] { outline: 2px solid #f3f3f1; outline-offset: 1px; }
-#tools #done { background: #f3f3f1; color: #1b1c1f; font-weight: 700; }
-#size { flex: 1 1 110px; min-width: 90px; margin-left: 10px; accent-color: #f3f3f1; }
+#tools #looks [aria-pressed=true] { outline: 2px solid #7de3e3; outline-offset: 1px; }
+#tools #done { background: #7de3e3; color: #041c3f; font-weight: 700; }
+#size { flex: 1 1 110px; min-width: 90px; margin-left: 10px; accent-color: #7de3e3; }

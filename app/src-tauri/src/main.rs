@@ -1,15 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod fonts;
 mod icon;
+mod media;
 mod overlays;
+mod scenes;
 mod search;
 mod sets;
+mod sound;
 mod store;
 mod subscribe;
 mod system;
+mod update;
 mod workshop;
 
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -22,7 +28,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use thunderskin_core::wallpaper::{self, Setting, Values};
+use thunderskin_core::wallpaper::{self, Effort, Setting, Spread, Values};
+use thunderskin_core::games::{self, Game};
 use thunderskin_core::{Engine, Item, Outcome, Profile, Selection, State};
 
 use overlays::{Overlays, Screen, Spot};
@@ -82,10 +89,14 @@ struct View {
     settings: Settings,
     screens: Vec<Screen>,
     showing: BTreeMap<u32, String>,
+    /// How the wallpapers are spread over the screens.
+    spread: Spread,
     layouts: BTreeMap<u32, Layout>,
     sets: Vec<SetName>,
     /// Id of the set on the desktop.
     set: String,
+    /// The set that turned on by itself.
+    scene: Option<String>,
 }
 
 fn view(app: &AppHandle) -> View {
@@ -96,10 +107,12 @@ fn view(app: &AppHandle) -> View {
         settings: store.settings().clone(),
         sets: store.sets(),
         set: store.set().to_string(),
+        scene: store.scene().map(|s| s.set.clone()),
         showing: screens
             .iter()
             .filter_map(|s| Some((s.index, store.showing(s.index)?.clone())))
             .collect(),
+        spread: store.spread(),
         layouts: screens.iter().map(|s| (s.index, store.layout(s.index))).collect(),
         screens,
     }
@@ -121,10 +134,19 @@ pub fn notice_wallpaper(app: &AppHandle) {
     let state = lock(&shared.engine).state();
     let Ok(state) = state else { return };
     let active = state.tools.into_iter().find(|t| t.id == WALLPAPERS).map(|t| t.active);
-    if shared.store().set_showing(&active.unwrap_or_default()) {
+    if take_showing(app, &active.unwrap_or_default()) {
         emit_state(app, None);
         dress_wallpapers(app);
     }
+}
+
+/// Keep what is on the screens now. Returns whether that is something new.
+fn take_showing(app: &AppHandle, active: &[String]) -> bool {
+    let spread = wallpaper::spread().unwrap_or_default();
+    let shared = app.state::<Shared>();
+    let mut store = shared.store();
+    // Both, whatever the first says.
+    store.set_showing(active) | store.set_spread(spread)
 }
 
 /// Give the wallpapers on the screens the brightness and other settings chosen for them.
@@ -221,21 +243,103 @@ async fn file_icon(path: String) -> Reply<Option<Vec<u8>>> {
 }
 
 #[tauri::command]
-async fn pick_photo(app: AppHandle, window: WebviewWindow) -> Reply<Option<String>> {
+async fn pick_photos(app: AppHandle, window: WebviewWindow) -> Reply<Vec<String>> {
     let handle = app.clone();
     let picked = background(move || {
         app.dialog()
             .file()
             .set_parent(&window)
-            .set_title("Choose a photo")
+            .set_title("Choose pictures")
             .add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "gif", "avif"])
-            .blocking_pick_file()
+            .blocking_pick_files()
+    })
+    .await?;
+    let mut paths = Vec::new();
+    for path in picked.into_iter().flatten().filter_map(|p| p.into_path().ok()) {
+        // The interface may only read files chosen here.
+        handle.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+        paths.push(path.to_string_lossy().into_owned());
+    }
+    Ok(paths)
+}
+
+/// The most a widget file may hold, pictures included.
+const FILE_LIMIT: u64 = 50 * 1024 * 1024;
+
+/// Save a widget someone made as a file, to share or keep. False when they cancelled.
+#[tauri::command]
+async fn save_widget(app: AppHandle, window: WebviewWindow, name: String, text: String) -> Reply<bool> {
+    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '-' }).collect();
+    let picked = background(move || {
+        app.dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Save your widget")
+            .add_filter("Widget", &["widget"])
+            .set_file_name(format!("{}.widget", safe.trim()))
+            .blocking_save_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(false) };
+    std::fs::write(path, text).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// The text of a widget file. The interface decides what in it is allowed.
+#[tauri::command]
+async fn open_widget(app: AppHandle, window: WebviewWindow) -> Reply<Option<String>> {
+    let picked = background(move || {
+        let dialog = app.dialog().file().set_parent(&window).set_title("Open a widget");
+        dialog.add_filter("Widget", &["widget"]).blocking_pick_file()
     })
     .await?;
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else { return Ok(None) };
-    // The interface may only read files chosen here.
-    handle.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
-    Ok(Some(path.to_string_lossy().into_owned()))
+    if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > FILE_LIMIT {
+        return Err("that file is too large for a widget".into());
+    }
+    std::fs::read_to_string(path).map(Some).map_err(|_| "that isn't a widget file".into())
+}
+
+/// Keep a picture that came with a widget file, and give its path.
+#[tauri::command]
+async fn keep_picture(app: AppHandle, bytes: Vec<u8>) -> Reply<String> {
+    if !(bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")) {
+        return Err("that isn't a picture".into());
+    }
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    let dir = lock(&app.state::<Shared>().engine).dir().join("pictures");
+    let path = dir.join(format!("{:016x}.webp", hasher.finish()));
+    std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, bytes)).map_err(|e| e.to_string())?;
+    app.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn list_fonts() -> Reply<Vec<String>> {
+    background(fonts::all).await
+}
+
+/// What a music player is playing now.
+#[tauri::command]
+async fn playing(cover: bool) -> Reply<Option<media::Playing>> {
+    background(move || media::now(cover)).await
+}
+
+#[tauri::command]
+async fn press_player(button: String) -> Reply<()> {
+    background(move || media::press(&button)).await
+}
+
+#[tauri::command]
+async fn slide_player(what: String, to: f64) -> Reply<()> {
+    background(move || media::slide(&what, to)).await
+}
+
+/// A window with a visualizer says when it wants the sound, and when it doesn't any more.
+#[tauri::command]
+fn hear_sound(app: AppHandle, window: WebviewWindow, on: bool) {
+    sound::listen(&app, window.label().into(), on);
 }
 
 #[derive(Serialize)]
@@ -274,13 +378,37 @@ async fn launch(app: AppHandle, target: String) -> Reply<()> {
 }
 
 #[tauri::command]
+async fn steam_games(app: AppHandle) -> Reply<Vec<Game>> {
+    let games = background(games::games).await?.map_err(|e| e.to_string())?;
+    let scope = app.asset_protocol_scope();
+    for cover in games.iter().filter_map(|g| g.cover.as_ref()) {
+        scope.allow_file(cover).map_err(|e| e.to_string())?;
+    }
+    Ok(games)
+}
+
+#[tauri::command]
+async fn play_game(app: AppHandle, id: String) -> Reply<()> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("that isn't a game".into());
+    }
+    app.opener().open_url(format!("steam://rungameid/{id}"), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The programs with a window open, to choose one for a scene.
+#[tauri::command]
+async fn open_programs() -> Reply<Vec<String>> {
+    background(scenes::open_programs).await
+}
+
+#[tauri::command]
 async fn open_in_steam(app: AppHandle, id: String) -> Reply<()> {
     workshop::open(&app, &id)
 }
 
 #[tauri::command]
-async fn search_workshop(text: String, page: u32) -> Reply<Vec<search::Found>> {
-    background(move || search::search(text.trim(), page)).await?
+async fn search_workshop(text: String, sort: String, page: u32, no_anime: bool) -> Reply<Vec<search::Found>> {
+    background(move || search::search(text.trim(), &sort, page, no_anime)).await?
 }
 
 /// Subscribe to a wallpaper and wait until Steam has downloaded it. False when it was cancelled.
@@ -357,13 +485,19 @@ fn set_startup(app: AppHandle, on: bool) -> Reply<()> {
     if on { auto.enable() } else { auto.disable() }.map_err(|e| e.to_string())
 }
 
+/// A new version waits while the editor has changes that aren't on the desktop yet.
+#[tauri::command]
+fn hold_update(hold: tauri::State<update::Hold>, on: bool) {
+    hold.0.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 // ---------- tools, profiles and undo ----------
 
 #[tauri::command]
 async fn get_state(app: AppHandle) -> Reply<State> {
     let state = with_engine(&app, |e| e.state()).await?;
     let active = state.tools.iter().find(|t| t.id == WALLPAPERS).map(|t| t.active.clone());
-    if app.state::<Shared>().store().set_showing(&active.unwrap_or_default()) {
+    if take_showing(&app, &active.unwrap_or_default()) {
         emit_state(&app, None);
         background(move || dress_wallpapers(&app)).await?;
     }
@@ -390,6 +524,42 @@ async fn apply_wallpaper(app: AppHandle, screen: u32, id: String) -> Reply<Vec<O
 }
 
 #[tauri::command]
+async fn get_effort() -> Reply<Effort> {
+    background(wallpaper::effort).await?.map_err(|e| e.to_string())
+}
+
+/// How much work wallpapers may be. Wallpaper Engine restarts for this.
+#[tauri::command]
+async fn set_effort(app: AppHandle, to: Effort) -> Reply<()> {
+    with_engine(&app, move |_| wallpaper::set_effort(&to)).await?;
+    if app.state::<Shared>().store().settings().muted {
+        let _ = background(|| wallpaper::mute(true)).await?;
+    }
+    Ok(())
+}
+
+/// Give each screen its own wallpaper, or one to all of them. `screen` is the one whose wallpaper stays.
+#[tauri::command]
+async fn spread_wallpapers(app: AppHandle, to: Spread, screen: u32) -> Reply<()> {
+    let (monitors, keep, muted) = {
+        let shared = app.state::<Shared>();
+        let screens: Vec<u32> = shared.overlays().screens.iter().map(|s| s.index).collect();
+        let store = shared.store();
+        let monitors: Vec<u32> = screens.into_iter().map(|s| store.monitor(s)).collect();
+        (monitors, store.monitor(screen), store.settings().muted)
+    };
+    with_engine(&app, move |_| wallpaper::set_spread(to, &monitors, keep)).await?;
+    background(move || {
+        // Wallpaper Engine forgets about muting when it restarts.
+        if muted {
+            let _ = wallpaper::mute(true);
+        }
+        notice_wallpaper(&app);
+    })
+    .await
+}
+
+#[tauri::command]
 async fn apply(app: AppHandle, label: String, selection: Selection) -> Reply<Vec<Outcome>> {
     let done = with_engine(&app, move |e| e.apply(&label, &selection)).await;
     emit_state(&app, None); // the widget set may have changed
@@ -406,6 +576,15 @@ async fn restore_original(app: AppHandle) -> Reply<Vec<Outcome>> {
 #[tauri::command]
 async fn save_profile(app: AppHandle, profile: Profile) -> Reply<()> {
     with_engine(&app, move |e| e.save_profile(&profile)).await
+}
+
+#[tauri::command]
+async fn delete_profile(app: AppHandle, name: String) -> Reply<()> {
+    let set = name.clone();
+    with_engine(&app, move |e| e.delete_profile(&name)).await?;
+    app.state::<Shared>().store().forget_scenes(&set);
+    emit_state(&app, None);
+    Ok(())
 }
 
 // ---------- start ----------
@@ -431,6 +610,9 @@ fn open_main(app: &AppHandle) -> tauri::Result<()> {
         .title("ThunderSkin")
         .inner_size(1360.0, 840.0)
         .min_inner_size(1040.0, 640.0)
+        // The app draws its own small buttons, so there is no title bar.
+        .decorations(false)
+        .maximized(true)
         .build()?;
     Ok(())
 }
@@ -497,6 +679,7 @@ fn main() {
     if let Some(code) = subscribe::run_as_helper() {
         std::process::exit(code);
     }
+    update::wait_for_old();
     let mut engine = Engine::open_default().expect("could not open the settings folder");
     let store = Store::open(engine.dir().join("widgets.json"));
     let photos = store.photos();
@@ -516,15 +699,28 @@ fn main() {
         .manage(shared)
         .manage(Downloads::default())
         .manage(Measured::default())
+        .manage(update::Hold::default())
+        .manage(sound::Listeners::default())
         .setup(move |app| {
             for photo in &photos {
                 let _ = app.asset_protocol_scope().allow_file(photo);
+            }
+            // Before the wallpapers are listed for the first time.
+            if let Err(error) = thunderskin_core::visualizer::install() {
+                eprintln!("the visualizer wallpapers couldn't be put in Wallpaper Engine: {error}");
             }
             build_tray(app)?;
             if !std::env::args().any(|a| a == "--hidden") {
                 open_main(app.handle())?;
             }
             overlays::run(app.handle().clone());
+            scenes::run(app.handle().clone());
+            update::run(app.handle().clone());
+            // The app may have moved to another folder since this was turned on.
+            let auto = app.autolaunch();
+            if !cfg!(debug_assertions) && auto.is_enabled().unwrap_or(false) {
+                let _ = auto.enable();
+            }
             // Wallpaper Engine forgets about muting when it restarts.
             if app.state::<Shared>().store().settings().muted {
                 std::thread::spawn(|| wallpaper::mute(true));
@@ -534,6 +730,8 @@ fn main() {
         .on_window_event(|window, event| {
             // Closing the main window frees its memory. The widgets go on; Quit is in the tray.
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
+                // Changes that weren't used are gone with the window.
+                window.state::<update::Hold>().0.store(false, std::sync::atomic::Ordering::Relaxed);
                 measure_later(window.app_handle().clone());
             }
         })
@@ -549,9 +747,20 @@ fn main() {
             set_spots,
             system_stats,
             file_icon,
-            pick_photo,
+            pick_photos,
+            save_widget,
+            open_widget,
+            keep_picture,
+            list_fonts,
+            playing,
+            press_player,
+            slide_player,
+            hear_sound,
             pick_shortcuts,
             launch,
+            steam_games,
+            play_game,
+            open_programs,
             open_in_steam,
             search_workshop,
             download_wallpaper,
@@ -562,12 +771,17 @@ fn main() {
             change_wallpaper,
             get_startup,
             set_startup,
+            hold_update,
             get_state,
             list_items,
             apply_wallpaper,
+            spread_wallpapers,
+            get_effort,
+            set_effort,
             apply,
             restore_original,
-            save_profile
+            save_profile,
+            delete_profile
         ])
         .build(tauri::generate_context!())
         .expect("could not start ThunderSkin")

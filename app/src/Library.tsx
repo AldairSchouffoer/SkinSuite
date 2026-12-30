@@ -2,14 +2,17 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "./api";
 import { WallTile } from "./Recent";
-import { Chips } from "./ui";
+import { isVisualizer } from "./Spread";
+import { isAnime, useHideAnime } from "./anime";
+import { Chips, Switch } from "./ui";
 
 const TYPE_NAMES: Record<string, string> = {
   scene: "Scene",
   web: "Web",
   video: "Video",
 };
-const typeOf = (item: Item) => (item.kind in TYPE_NAMES ? item.kind : "other");
+const typeOf = (item: Item) =>
+  isVisualizer(item) ? "visualizer" : (item.kind in TYPE_NAMES ? item.kind : "other");
 
 /** Newest first, the order here and of "Next wallpaper". */
 export const inOrder = (items: Item[]) =>
@@ -29,10 +32,8 @@ export const Library = memo(function Library(props: {
   problem: string | null;
   showing?: string;
   busy: string | null;
-  screens: [number, string][];
-  /** The one a wallpaper goes on. */
-  screen: number;
-  onScreen: (screen: number) => void;
+  /** The screen a wallpaper goes on, when each has its own. */
+  target?: string;
   onUse: (id: string) => void;
   onBack: () => void;
   /** Look for new wallpapers. */
@@ -41,16 +42,22 @@ export const Library = memo(function Library(props: {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
   const items = props.items ?? [];
+  const [hideAnime, setHideAnime] = useHideAnime();
 
   const types = useMemo(() => {
     const found = new Set(items.map(typeOf));
-    const named = [...Object.entries(TYPE_NAMES), ["other", "Other"] as [string, string]];
+    const named = [...Object.entries(TYPE_NAMES), ["other", "Other"] as [string, string], ["visualizer", "Visualizers"] as [string, string]];
     return [["all", "All"], ...named.filter(([t]) => found.has(t))] as [string, string][];
   }, [props.items]);
 
   const shown = useMemo(() => {
-    return matching(items, search).filter((i) => type === "all" || typeOf(i) === type);
-  }, [props.items, search, type]);
+    return matching(items, search)
+      .filter((i) => !hideAnime || !isAnime(i))
+      .filter((i) =>
+      // Visualizers have their own tab, but a search finds everything.
+      type === "all" ? !!search.trim() || !isVisualizer(i) : typeOf(i) === type,
+    );
+  }, [props.items, search, type, hideAnime]);
 
   // Bring the wallpaper that is on now into view, once.
   const grid = useRef<HTMLDivElement>(null);
@@ -72,13 +79,13 @@ export const Library = memo(function Library(props: {
 
   return (
     <section id="library" aria-label="Wallpapers">
-      <header>
+      <header data-tauri-drag-region>
         <button onClick={props.onBack}>Back</button>
-        <h1>Library</h1>
+        <h1 data-tauri-drag-region>Library</h1>
         <input
           type="search"
           autoFocus
-          placeholder={`Search ${items.length} wallpapers`}
+          placeholder={`Search ${items.filter((i) => !isVisualizer(i)).length} wallpapers`}
           aria-label="Search wallpapers"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -89,14 +96,8 @@ export const Library = memo(function Library(props: {
       </header>
       <div className="filters">
         <Chips label="Type" options={types} value={type} onPick={setType} />
-        {props.screens.length > 1 && (
-          <Chips
-            label="Put wallpapers on"
-            options={props.screens.map(([i, label]) => [i, `On ${label}`] as [number, string])}
-            value={props.screen}
-            onPick={props.onScreen}
-          />
-        )}
+        <Switch label="Hide anime" checked={hideAnime} onChange={setHideAnime} />
+        {props.target && <p className="note-line">Wallpapers you pick go on {props.target}</p>}
       </div>
       <div className="walls" ref={grid}>
         {shown.length === 0 && <p className="note-line">{empty}</p>}

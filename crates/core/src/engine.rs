@@ -45,10 +45,27 @@ pub struct Engine {
 /// and stays in use when it can't be moved.
 fn settings_folder(config: &Path) -> PathBuf {
     let (dir, old) = (config.join("thunderskin"), config.join("widgetengine"));
-    if !dir.exists() && old.is_dir() && fs::rename(&old, &dir).is_err() {
-        return old;
+    if !dir.exists() && old.is_dir() {
+        if fs::rename(&old, &dir).is_err() {
+            return old;
+        }
+        move_pictures(&dir.join("widgets.json"));
     }
     dir
+}
+
+/// Widgets name their saved pictures by the whole path, which moved with the folder.
+fn move_pictures(saved: &Path) {
+    let Ok(text) = fs::read_to_string(saved) else { return };
+    // Windows paths are written with two backslashes in the file.
+    let mut moved = text.clone();
+    for slash in ["\\\\", "/"] {
+        let of = |app: &str| format!(".config{slash}{app}{slash}pictures");
+        moved = moved.replace(&of("widgetengine"), &of("thunderskin"));
+    }
+    if moved != text {
+        let _ = fs::write(saved, moved);
+    }
 }
 
 impl Engine {
@@ -203,6 +220,11 @@ impl Engine {
             return Err(Error::msg("a profile with that name already exists"));
         }
         write_atomic(&path, &toml::to_string_pretty(profile)?)
+    }
+
+    pub fn delete_profile(&self, name: &str) -> Result<()> {
+        let stem = file_stem(name).ok_or_else(|| Error::msg("that set no longer exists"))?;
+        Ok(fs::remove_file(self.dir.join("profiles").join(format!("{stem}.toml")))?)
     }
 
     fn profiles(&self) -> Result<(Vec<Profile>, Vec<String>)> {
@@ -465,9 +487,11 @@ mod tests {
         assert_eq!(settings_folder(config.path()), new);
 
         fs::create_dir(&old).unwrap();
-        fs::write(old.join("widgets.json"), "mine").unwrap();
+        let path = |app: &str| format!(r"C:\\x\\.config\\{app}\\pictures\\a.webp");
+        fs::write(old.join("widgets.json"), path("widgetengine")).unwrap();
         assert_eq!(settings_folder(config.path()), new);
-        assert_eq!(fs::read_to_string(new.join("widgets.json")).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(new.join("widgets.json")).unwrap(), path("thunderskin"));
+        fs::write(new.join("widgets.json"), "mine").unwrap();
         assert!(!old.exists());
 
         // An old folder that comes back never replaces the new one.

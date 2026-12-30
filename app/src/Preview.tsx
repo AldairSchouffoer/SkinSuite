@@ -1,7 +1,10 @@
 // A screen with its wallpaper and widgets, drawn by the same code as the desktop.
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { LiveData, Screen, Widget } from "./api";
+import { hearWhenSeen } from "./live";
 import { Stage } from "./widgets/stage.js";
 import { readWall } from "./widgets/wall";
 
@@ -26,6 +29,15 @@ function smallStage(index: number) {
   return it;
 }
 
+// Visualizers also move in the editor.
+void listen<number[]>("sound", (e) => editor.stage.hear(e.payload), {
+  target: getCurrentWebviewWindow().label,
+});
+setInterval(() => hearWhenSeen(editor.root.isConnected ? editor.root : new DocumentFragment()), 500);
+
+/** What widgets showed last. */
+export const liveData = (): LiveData => latest ?? { settings: {}, icons: {} };
+
 export function drawAll(data: LiveData) {
   latest = data;
   editor.stage.setData(data);
@@ -36,6 +48,7 @@ export function drawAll(data: LiveData) {
 function Picture(props: {
   screen: Screen;
   image: string | null;
+  part?: CSSProperties;
   /** Sharper than the picture, when the wallpaper is a video. */
   video?: string | null;
   filter?: string;
@@ -83,7 +96,7 @@ function Picture(props: {
       }}
     >
       {pictures.map(
-        (p) => p && <img key={p} alt="" style={{ filter: props.filter }} src={convertFileSrc(p)} />,
+        (p) => p && <img key={p} alt="" style={{ ...props.part, filter: props.filter }} src={convertFileSrc(p)} />,
       )}
       {props.video && (
         <video
@@ -91,7 +104,7 @@ function Picture(props: {
           muted
           loop
           autoPlay
-          style={{ filter: props.filter }}
+          style={{ ...props.part, filter: props.filter }}
           src={convertFileSrc(props.video)}
         />
       )}
@@ -103,6 +116,8 @@ function Picture(props: {
 
 export function EditorPreview(props: {
   screen: Screen;
+  /** Which part of the picture is on this screen, when it goes across all. */
+  part?: CSSProperties;
   image: string | null;
   video: string | null;
   filter?: string;
@@ -126,6 +141,7 @@ export function EditorPreview(props: {
             screen={props.screen}
             image={props.image}
             video={props.video}
+            part={props.part}
             filter={props.filter}
             on={editor}
           >
@@ -137,8 +153,8 @@ export function EditorPreview(props: {
   );
 }
 
-export function SmallPreview(props: { screen: Screen; image: string | null; widgets: Widget[] }) {
+export function SmallPreview(props: { screen: Screen; part?: CSSProperties; image: string | null; widgets: Widget[] }) {
   const on = smallStage(props.screen.index);
   useEffect(() => on.stage.set(structuredClone(props.widgets)), [on, props.widgets]);
-  return <Picture screen={props.screen} image={props.image} on={on} />;
+  return <Picture screen={props.screen} image={props.image} part={props.part} on={on} />;
 }

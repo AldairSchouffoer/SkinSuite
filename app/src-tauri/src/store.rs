@@ -7,7 +7,10 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use thunderskin_core::wallpaper::Values;
+use thunderskin_core::wallpaper::{Spread, Values};
+use thunderskin_core::Selection;
+
+use crate::scenes::Scene;
 
 /// The interface owns the shape of a widget; here it is only stored.
 pub type Widgets = Vec<Value>;
@@ -22,10 +25,16 @@ pub struct Settings {
     pub visible: bool,
     /// Changes in the editor go to the desktop right away.
     pub live: bool,
+    /// Widgets without movement and blur, for a less powerful PC.
+    pub light: bool,
     /// Wallpaper sound is off.
     pub muted: bool,
     /// Screen -> Wallpaper Engine monitor, where the two disagree.
     pub screen_map: BTreeMap<u32, u32>,
+    /// When sets turn on by themselves.
+    pub scenes: Vec<Scene>,
+    /// Looks of widgets that were saved to use again. The interface owns their shape.
+    pub presets: Vec<Value>,
 }
 
 impl Default for Settings {
@@ -36,8 +45,11 @@ impl Default for Settings {
             hour12: false,
             visible: true,
             live: true,
+            light: false,
             muted: false,
             screen_map: BTreeMap::new(),
+            scenes: Vec::new(),
+            presets: Vec::new(),
         }
     }
 }
@@ -54,6 +66,15 @@ struct Saved {
     set: String,
     /// Wallpaper id -> what was changed about it, such as its brightness.
     looks: BTreeMap<String, Values>,
+    /// The set that turned on by itself.
+    scene: Option<OnNow>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct OnNow {
+    pub set: String,
+    /// What to go back to.
+    pub before: Selection,
 }
 
 /// The set that is always there.
@@ -86,6 +107,7 @@ pub struct Store {
     dirty: bool,
     /// Wallpaper Engine monitor -> wallpaper id. `None` holds "every monitor".
     showing: BTreeMap<Option<u32>, String>,
+    spread: Spread,
 }
 
 impl Store {
@@ -98,7 +120,7 @@ impl Store {
             }),
             Err(_) => Saved::default(),
         };
-        Self { path, saved, dirty: false, showing: BTreeMap::new() }
+        Self { path, saved, dirty: false, showing: BTreeMap::new(), spread: Spread::default() }
     }
 
     pub fn settings(&self) -> &Settings {
@@ -128,6 +150,30 @@ impl Store {
         let changed = self.showing != showing;
         self.showing = showing;
         changed
+    }
+
+    /// How the wallpapers are spread over the screens. Returns whether that changed.
+    pub fn set_spread(&mut self, spread: Spread) -> bool {
+        std::mem::replace(&mut self.spread, spread) != spread
+    }
+
+    pub fn spread(&self) -> Spread {
+        self.spread
+    }
+
+    pub fn scene(&self) -> Option<&OnNow> {
+        self.saved.scene.as_ref()
+    }
+
+    pub fn set_scene(&mut self, scene: Option<OnNow>) {
+        self.saved.scene = scene;
+        self.dirty = true;
+    }
+
+    /// Drop the rules of a set that is gone.
+    pub fn forget_scenes(&mut self, set: &str) {
+        self.saved.settings.scenes.retain(|s| s.set != set);
+        self.dirty = true;
     }
 
     pub fn monitor(&self, screen: u32) -> u32 {
@@ -264,7 +310,12 @@ impl Store {
     }
 
     pub fn photos(&self) -> Vec<String> {
-        self.configs("photo").filter_map(|c| c["path"].as_str().map(String::from)).collect()
+        // Widgets saved by older versions have one `path`.
+        self.configs("photo")
+            .flat_map(|c| c["paths"].as_array().into_iter().flatten().chain(c.get("path")))
+            .chain(self.configs("custom").flat_map(|c| c["layers"].as_array().into_iter().flatten()).filter_map(|l| l.get("path")))
+            .filter_map(|p| p.as_str().map(String::from))
+            .collect()
     }
 
     pub fn has_shortcut(&self, target: &str) -> bool {

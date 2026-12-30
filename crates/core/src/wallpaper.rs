@@ -1,8 +1,10 @@
 //! Sound, colours and settings of the wallpapers Wallpaper Engine shows.
 
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[cfg(not(windows))]
@@ -25,6 +27,73 @@ pub struct Setting {
     pub max: Option<f64>,
     /// The choices of a "combo": label and value.
     pub choices: Vec<(String, Value)>,
+    /// Only counts while this other setting has this value.
+    pub when: Option<(String, String)>,
+}
+
+/// How the wallpapers are spread over the screens.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Spread {
+    /// Each screen has its own.
+    #[default]
+    Each,
+    /// One wallpaper across all screens.
+    Stretch,
+    /// The same one on every screen.
+    Same,
+}
+
+/// How much work wallpapers may be for the PC.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Effort {
+    /// Wallpaper Engine's "low", "medium", "high" or "ultra".
+    pub quality: String,
+    /// The most pictures each second.
+    pub fps: u32,
+    /// Stand still while another program is in front.
+    pub pause: bool,
+}
+
+/// The "scheme color" that every wallpaper has. It is meant for the colour of Windows
+/// itself, and only few wallpapers do something with it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) const SCHEME: &str = "schemecolor";
+
+/// Whether a wallpaper does something with its scheme color.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn uses_scheme(dir: &Path) -> bool {
+    fs::read_dir(dir).into_iter().flatten().flatten().any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            return uses_scheme(&path);
+        }
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        // The project file names it for every wallpaper.
+        let code = [".pkg", ".js", ".html", ".json"].iter().any(|end| name.ends_with(end));
+        code && !name.starts_with("project") && holds(&path, SCHEME.as_bytes())
+    })
+}
+
+/// Look for `word` in a file, in parts, because some are hundreds of megabytes.
+fn holds(path: &Path, word: &[u8]) -> bool {
+    let Ok(mut file) = File::open(path) else { return false };
+    let mut part = vec![0; 1 << 20];
+    let mut kept = 0;
+    loop {
+        let Ok(n @ 1..) = file.read(&mut part[kept..]) else { return false };
+        let end = kept + n;
+        let mut rest = &part[..end];
+        while let Some(at) = rest.iter().position(|b| *b == word[0]) {
+            if rest[at..].starts_with(word) {
+                return true;
+            }
+            rest = &rest[at + 1..];
+        }
+        // The word can be on the border of two parts.
+        kept = end.min(word.len() - 1);
+        part.copy_within(end - kept..end, 0);
+    }
 }
 
 /// Settings every wallpaper has. 50 is the middle: no change.
@@ -58,9 +127,20 @@ pub(crate) fn read_settings(project: &Value) -> Vec<Setting> {
                 choices: choices
                     .map(|c| (label(c["label"].as_str().unwrap_or_default()), c["value"].clone()))
                     .collect(),
+                when: p["condition"].as_str().and_then(only_when),
             })
         })
         .collect()
+}
+
+/// Reads `mode.value == "own"`. Conditions can be any script, and others are left out.
+fn only_when(condition: &str) -> Option<(String, String)> {
+    let (name, value) = condition.split_once("==")?;
+    let name = name.trim().strip_suffix(".value")?;
+    let value = value.trim_start_matches('=').trim();
+    let inner = value.strip_prefix(['"', '\''])?.strip_suffix(['"', '\''])?;
+    let simple = |text: &str| text.chars().all(|c| c.is_alphanumeric() || "_- ".contains(c));
+    (simple(name) && simple(inner)).then(|| (name.into(), inner.into()))
 }
 
 /// Labels can hold HTML, or the name of a text inside Wallpaper Engine.
@@ -114,6 +194,38 @@ pub fn mute(on: bool) -> Result<()> {
     Err(Error::msg(format!("can't set mute to {on} on this system")))
 }
 
+/// How the wallpapers are spread over the screens now.
+pub fn spread() -> Result<Spread> {
+    #[cfg(windows)]
+    return crate::windows::wallpaper_engine::spread();
+    #[cfg(not(windows))]
+    Err(Error::NotInstalled("Wallpaper Engine"))
+}
+
+/// Spread them another way. Wallpaper Engine restarts for this, which takes some seconds.
+/// The wallpaper of monitor `keep` stays when there is one for all `monitors`.
+pub fn set_spread(to: Spread, monitors: &[u32], keep: u32) -> Result<()> {
+    #[cfg(windows)]
+    return crate::windows::wallpaper_engine::set_spread(to, monitors, keep);
+    #[cfg(not(windows))]
+    Err(Error::msg(format!("can't set {to:?} on {monitors:?}, keeping {keep}, on this system")))
+}
+
+pub fn effort() -> Result<Effort> {
+    #[cfg(windows)]
+    return crate::windows::wallpaper_engine::effort();
+    #[cfg(not(windows))]
+    Err(Error::NotInstalled("Wallpaper Engine"))
+}
+
+/// Wallpaper Engine restarts for this.
+pub fn set_effort(to: &Effort) -> Result<()> {
+    #[cfg(windows)]
+    return crate::windows::wallpaper_engine::set_effort(to);
+    #[cfg(not(windows))]
+    Err(Error::msg(format!("can't set {to:?} on this system")))
+}
+
 /// Where Wallpaper Engine is installed.
 pub fn folder() -> Result<PathBuf> {
     #[cfg(windows)]
@@ -127,6 +239,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn finds_who_uses_the_scheme_color() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("project.json"), "schemecolor").unwrap();
+        fs::write(dir.path().join("scene.pkg"), "s".repeat(3 << 20)).unwrap();
+        assert!(!uses_scheme(dir.path()));
+        // Over the border of two parts.
+        let text = "s".repeat((1 << 20) - 5) + "schemecolor" + &"x".repeat(9);
+        fs::create_dir(dir.path().join("js")).unwrap();
+        fs::write(dir.path().join("js/main.js"), text).unwrap();
+        assert!(uses_scheme(dir.path()));
+    }
 
     #[test]
     fn reads_the_settings_of_a_wallpaper() {

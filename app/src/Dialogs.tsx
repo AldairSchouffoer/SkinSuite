@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type Place, type Profile, type View } from "./api";
+import { api, asPlaced, type Effort, type Place, type Profile, type Scene, type View } from "./api";
+import { SceneEditor, whenText } from "./Scenes";
 import { Chips, Dialog, Switch } from "./ui";
 import { searchPlace } from "./weather";
 
@@ -48,7 +49,7 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
         <div className="field">
           <span>Which Wallpaper Engine monitor each screen is</span>
           <div id="map">
-            {screens.map((s) => (
+            {asPlaced(screens).map((s) => (
               <label key={s.index}>
                 {s.label}
                 <select
@@ -70,12 +71,91 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
           </div>
         </div>
       )}
+      <Performance light={!!settings.light} onError={props.onError} />
       <p className="note-line">
         Closing the window keeps your widgets on. To quit, use the icon next to the clock.
         {quiet &&
           ` With the window closed, ThunderSkin last used ${Math.round(quiet.memory / 1e6)} MB of memory and ${(quiet.cpu * 100).toFixed(1)}% of the processor.`}
       </p>
     </Dialog>
+  );
+}
+
+/** For less powerful PCs. */
+function Performance(props: { light: boolean; onError: (text: string) => void }) {
+  const [now, setNow] = useState<Effort | null>(null);
+  const [next, setNext] = useState<Effort | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.effort().then((e) => (setNow(e), setNext(e)), () => {});
+  }, []);
+  const lighter = (light: boolean) => void api.saveSettings({ light }).catch((e) => props.onError(String(e)));
+  const changed = JSON.stringify(now) !== JSON.stringify(next);
+  return (
+    <section className="performance" aria-label="Performance">
+      <div className="head">
+        <h3>Performance</h3>
+        <button
+          className="outline"
+          data-hint="Chooses the lightest settings below. You can still change them."
+          disabled={busy}
+          onClick={() => {
+            lighter(true);
+            if (next) setNext({ quality: "low", fps: 15, pause: true });
+          }}
+        >
+          Lightest
+        </button>
+      </div>
+      <Switch
+        label="Lighter widgets"
+        hint="No moving parts or blur in widgets and in this window."
+        checked={props.light}
+        onChange={lighter}
+      />
+      {next && (
+        <>
+          <div className="field">
+            <span>Wallpaper quality</span>
+            <Chips
+              label="Wallpaper quality"
+              options={[["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]]}
+              value={next.quality}
+              onPick={(quality) => setNext({ ...next, quality })}
+            />
+          </div>
+          <div className="field">
+            <span>Wallpaper frames per second</span>
+            <Chips
+              label="Wallpaper frames per second"
+              options={[...new Set([15, 30, 60, now!.fps])].sort((a, b) => a - b).map((n) => [n, `${n}`] as [number, string])}
+              value={next.fps}
+              onPick={(fps) => setNext({ ...next, fps })}
+            />
+          </div>
+          <Switch
+            label="Pause wallpapers while I use another app"
+            checked={next.pause}
+            onChange={(pause) => setNext({ ...next, pause })}
+          />
+          {changed && (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                api
+                  .setEffort(next)
+                  .then(() => setNow(next), (e) => props.onError(String(e)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {busy ? "Restarting Wallpaper Engine…" : "Apply and restart Wallpaper Engine"}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -139,46 +219,99 @@ export function ProfilesDialog(props: {
   warnings: string[];
   canRestore: boolean;
   busy: boolean;
+  /** When sets turn on by themselves. */
+  scenes: Scene[];
+  /** The set that is on by itself. */
+  now: string | null;
+  onScenes: (scenes: Scene[]) => void;
+  onDelete: (name: string) => void;
   onApply: (profile: Profile) => void;
-  onSave: (name: string) => Promise<boolean>;
+  /** `own` gives it a copy of the widgets, so changing them there changes nothing else. */
+  onSave: (name: string, own: boolean) => Promise<boolean>;
   onRestore: () => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState("");
+  const [own, setOwn] = useState(true);
+  const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const { scenes } = props;
   return (
     <Dialog title="Your sets" onClose={props.onClose}>
       <p className="note-line">
         A set remembers the wallpaper on each screen, your widget layout and your Rainmeter skins.
+        It can turn on by itself at a time of day, or while an app or game is open. After that,
+        what you had before comes back.
       </p>
-      {props.profiles.map((p) => (
-        <div className="row" key={p.name}>
-          <span className="name">{p.name}</span>
-          <button disabled={props.busy} aria-label={`Use ${p.name}`} onClick={() => props.onApply(p)}>
-            Use
-          </button>
-        </div>
-      ))}
+      {props.profiles.map((p) => {
+        const when = scenes.find((s) => s.set === p.name)?.when ?? null;
+        return (
+          <div className="set" key={p.name}>
+            <div className="row">
+              <span className="name">
+                {p.name}
+                <small>
+                  {props.now === p.name && "On now. "}
+                  {whenText(when)}
+                </small>
+              </span>
+              <button
+                className="plain"
+                aria-expanded={open === p.name}
+                aria-label={`When ${p.name} turns on`}
+                onClick={() => setOpen(open === p.name ? null : p.name)}
+              >
+                Change
+              </button>
+              <button disabled={props.busy} aria-label={`Use ${p.name}`} onClick={() => props.onApply(p)}>
+                Use
+              </button>
+            </div>
+            {open === p.name && (
+              <div className="when">
+                <SceneEditor
+                  when={when}
+                  onChange={(next) => {
+                    const others = scenes.filter((s) => s.set !== p.name);
+                    props.onScenes(next ? [...others, { set: p.name, when: next }] : others);
+                  }}
+                />
+                <button
+                  className="danger"
+                  onBlur={() => setDeleting(null)}
+                  onClick={() => (deleting === p.name ? props.onDelete(p.name) : setDeleting(p.name))}
+                >
+                  {deleting === p.name ? `Really delete ${p.name}?` : "Delete this set"}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
       {props.warnings.map((w) => (
         <p className="note-line" key={w}>
           {w}
         </p>
       ))}
       <form
-        className="row"
+        className="field"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (name.trim() && (await props.onSave(name.trim()))) setName("");
+          if (name.trim() && (await props.onSave(name.trim(), own))) setName("");
         }}
       >
-        <input
-          type="text"
-          aria-label="Set name"
-          placeholder="Name for the current setup"
-          maxLength={60}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button disabled={props.busy || !name.trim()}>Save</button>
+        <div className="row">
+          <input
+            type="text"
+            aria-label="Set name"
+            placeholder="Name for the current setup"
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button disabled={props.busy || !name.trim()}>Save</button>
+        </div>
+        <Switch label="Give it its own copy of my widgets" checked={own} onChange={setOwn} />
       </form>
       <button disabled={props.busy || !props.canRestore} onClick={props.onRestore}>
         Restore original wallpaper, widget layout and skins
@@ -276,7 +409,7 @@ export function HelpDialog(props: { onClose: () => void }) {
   return (
     <Dialog title="Help" onClose={props.onClose}>
       <ol className="help">
-        <li>Click Edit under a screen. Your recent wallpapers are at the bottom, with a button for all. Done takes you back.</li>
+        <li>Click Edit under a screen. "Show recent wallpapers" at the bottom opens your wallpapers. Done takes you back.</li>
         <li>Click a widget on the right to add it. Click it again to remove it.</li>
         <li>
           Discover finds new wallpapers. "Add to my wallpapers" downloads one through Steam, which has
@@ -286,11 +419,18 @@ export function HelpDialog(props: { onClose: () => void }) {
         <li>Drag a widget to move it, and drag its dot to resize it.</li>
         <li>Click a widget to change its style, text and other settings.</li>
         <li>
+          "Make your own" opens a page where you build a widget from text, pictures, shapes and live
+          values. You can save it as a file for someone else.
+        </li>
+        <li>
           With Live editing on, changes show on the desktop right away. With it off, they wait for
           "Apply" or "Done".
         </li>
         <li>Use "Arrange on desktop" to place widgets on the desktop itself.</li>
-        <li>Save what is on now under Sets on the Home page to come back to it later.</li>
+        <li>
+          Save what is on now under Sets on the Home page. A set can turn on by itself at a time of
+          day, or while an app or game is open.
+        </li>
       </ol>
       <dl className="keys">
         {KEYS.map(([keys, what]) => (

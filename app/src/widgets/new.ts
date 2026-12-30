@@ -9,10 +9,20 @@ export const newConfig = (kind: string): WidgetConfig => ({
 });
 
 /** Put a new widget on a free place and select it. Returns its id. */
-export function addWidget(stage: Stage, type: string, cfg = newConfig(type)): string {
+export function addWidget(
+  stage: Stage,
+  type: string,
+  cfg = newConfig(type),
+  /** Where its middle goes, in pixels of the screen. Left out, it finds a free place. */
+  middle?: [number, number],
+): string {
   const widget = { id: crypto.randomUUID(), type, x: 0, y: 0, cfg };
   stage.set([...stage.widgets, widget]);
-  [widget.x, widget.y] = freeSpot(stage, widget.id);
+  if (middle) {
+    const { offsetWidth: w, offsetHeight: h } = stage.nodes.get(widget.id)!;
+    const keep = (at: number, size: number, total: number) => Math.max(0, Math.min(at - size / 2, total - size)) / total;
+    [widget.x, widget.y] = [keep(middle[0], w, stage.width), keep(middle[1], h, stage.height)];
+  } else [widget.x, widget.y] = freeSpot(stage, widget.id);
   stage.draw();
   return widget.id;
 }

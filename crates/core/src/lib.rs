@@ -6,8 +6,10 @@
 mod adapter;
 mod engine;
 mod error;
+pub mod games;
 mod profile;
 mod text;
+pub mod visualizer;
 pub mod wallpaper;
 
 #[cfg(windows)]
