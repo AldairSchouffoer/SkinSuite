@@ -15,8 +15,8 @@ import { Maker } from "./Maker";
 import { drawAll, editor, EditorPreview } from "./Preview";
 import { Recent, remember } from "./Recent";
 import { Skins } from "./Skins";
-import { isVisualizer, partOf } from "./Spread";
-import { Chips, glide, Hints, Mute, Switch } from "./ui";
+import { partOf } from "./Spread";
+import { Chips, glide, Hints, IconButton, Mute, Switch } from "./ui";
 import { Gallery, Inspector } from "./Widgets";
 import { copyLook, matchWall, setLook } from "./widgets/looks";
 import { addWidget } from "./widgets/new";
@@ -45,6 +45,11 @@ export default function App() {
   const [view, setView] = useState<View | null>(null);
   const [tools, setTools] = useState<State | null>(null);
   const [items, setItems] = useState<Record<string, Item[]>>({});
+  const [bright, setBright] = useState(() => localStorage.getItem("theme") === "light");
+  useEffect(() => {
+    document.documentElement.dataset.theme = bright ? "light" : "dark";
+    localStorage.setItem("theme", bright ? "light" : "dark");
+  }, [bright]);
   const [picked, setScreen] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   // The pages you came through, so Back goes to the one before.
@@ -189,13 +194,6 @@ export default function App() {
     },
     [isLive, useWallpaper, screen, tell, wallpapers],
   );
-  const next = (on: number) => {
-    // From a visualizer to the next one, and from a wallpaper to the next one.
-    const from = wallpapers?.find((i) => i.id === view?.showing[on]);
-    const all = (wallpapers ?? []).filter((i) => isVisualizer(i) === (!!from && isVisualizer(from)));
-    const at = all.findIndex((i) => i === from);
-    if (all.length) void useWallpaper(on, all[(at + 1) % all.length].id);
-  };
 
   useEffect(() => void document.body.classList.toggle("light", !!settings?.light), [settings?.light]);
   const spread = view?.spread ?? "each";
@@ -464,13 +462,14 @@ export default function App() {
             <img id="logo" src={logo} alt="" data-tauri-drag-region />
             <strong id="brand" data-tauri-drag-region>ThunderSkin</strong>
             <div className="gap" data-tauri-drag-region />
-            <button onClick={() => open("library")}>Library</button>
-            <button onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
+            <button className="plain" onClick={() => open("library")}>Library</button>
+            <button className="plain" onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
               Discover
             </button>
-            <button className="plain" data-hint="Save your wallpapers and widgets together, and let them switch by themselves." onClick={() => setDialog("profiles")}>Sets</button>
-            <button className="plain" onClick={() => setDialog("help")}>Help</button>
-            <button className="plain" onClick={() => setDialog("settings")}>Settings</button>
+            <IconButton name="sets" label="Sets" hint="Save your wallpapers and widgets together, and let them switch by themselves." onClick={() => setDialog("profiles")} />
+            <IconButton name={bright ? "dark" : "light"} label={bright ? "Dark theme" : "Light theme"} onClick={() => setBright(!bright)} />
+            <IconButton name="help" label="Help" onClick={() => setDialog("help")} />
+            <IconButton name="settings" label="Settings" onClick={() => setDialog("settings")} />
           </header>
           {view && (
             <Home
@@ -480,7 +479,6 @@ export default function App() {
               onMute={setMuted}
               wallpapers={wallpapers ?? []}
               busy={busy}
-              onNext={next}
               onEdit={edit}
               onUse={(on, id) => void useWallpaper(on, id)}
               onAll={() => open("library")}

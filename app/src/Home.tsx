@@ -20,7 +20,6 @@ export function Home(props: {
   /** Newest first. */
   wallpapers: Item[];
   busy: string | null;
-  onNext: (screen: number) => void;
   onEdit: (screen: number) => void;
   onUse: (screen: number, id: string) => void;
   onAll: () => void;
@@ -53,12 +52,12 @@ export function Home(props: {
   );
 
   return (
-    <div id="home">
-      <div className="top">
-        <SpreadChoice screens={screens.length} value={view.spread} busy={!!busy} onPick={(to) => props.onSpread(to, target)} />
-        {screens.length > 1 && <i />}
-        <Mute muted={settings.muted} onChange={props.onMute} />
-      </div>
+    <div id="home" className={screens.length > 1 ? undefined : "single"}>
+      {screens.length > 1 && (
+        <div className="top">
+          <SpreadChoice screens={screens.length} value={view.spread} busy={!!busy} onPick={(to) => props.onSpread(to, target)} />
+        </div>
+      )}
       <div id="screens">
         {placed.map((s) => {
           const wallpaper = find(view.showing[s.index]);
@@ -92,15 +91,7 @@ export function Home(props: {
                     {choose && s.index === target && ". Wallpapers you pick go here"}
                   </p>
                 </div>
-                <button
-                  className="outline"
-                  data-hint="Switch to the next wallpaper in your library."
-                  aria-label={`Next wallpaper on ${s.label}`}
-                  disabled={!!busy || wallpapers.length < 2}
-                  onClick={() => props.onNext(s.index)}
-                >
-                  Next wallpaper
-                </button>
+                <Mute muted={settings.muted} onChange={props.onMute} />
                 <button
                   className="primary"
                   aria-label={`Edit ${s.label}`}

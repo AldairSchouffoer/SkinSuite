@@ -407,8 +407,8 @@ async fn open_in_steam(app: AppHandle, id: String) -> Reply<()> {
 }
 
 #[tauri::command]
-async fn search_workshop(text: String, sort: String, page: u32) -> Reply<Vec<search::Found>> {
-    background(move || search::search(text.trim(), &sort, page)).await?
+async fn search_workshop(text: String, sort: String, page: u32, no_anime: bool) -> Reply<Vec<search::Found>> {
+    background(move || search::search(text.trim(), &sort, page, no_anime)).await?
 }
 
 /// Subscribe to a wallpaper and wait until Steam has downloaded it. False when it was cancelled.

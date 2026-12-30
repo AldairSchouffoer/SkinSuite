@@ -53,6 +53,8 @@ input[type=color] { width: 44px; height: 32px; padding: 2px; background: var(--b
 .pick { border-radius: var(--radius); }
 .pick[role] { cursor: pointer; }
 .pick[aria-pressed=true] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent-ui); }
+div.sort { gap: 28px; }
+div.sort > label.sort { margin: 0; }
 .sort { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; white-space: nowrap; }
 .sort select { width: 210px; }
 .performance { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid var(--divider); }
@@ -113,7 +115,8 @@ input[type=time] { color-scheme: dark; }
 #screens > section { min-width: 0; }
 #home > section { display: grid; gap: 14px; }
 #home > section > .head { justify-content: flex-start; }
-#screens > :only-child { width: 100%; max-width: 110vh; justify-self: center; }
+#home.single { width: 100%; max-width: max(640px, 105vh); margin: 0 auto; }
+#home.single #screens { grid-template-columns: minmax(0, 1fr); }
 .under { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
 .under > div { flex: 1; min-width: 0; }
 .under h2 { font-size: 24px; line-height: 1.2; letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -339,3 +342,13 @@ dialog[open]::backdrop { animation: appear .25s; }
 #window svg { width: 10px; height: 10px; fill: none; stroke: currentColor; }
 .page header { padding-top: 30px; }
 #editor, #maker { padding-top: 32px; }
+
+.icon { display: grid; place-items: center; padding: 0 10px; }
+.under .mute { flex: none; }
+#library > .filters .switch { margin-left: auto; }
+
+/* Light theme. Widgets and the previews of the screens keep their own colors. */
+:root[data-theme=light] { color-scheme: light; --bg: #eef4fa; --surface: #ffffff; --raised: #dde9f5; --line: #6b86a8; --divider: #c3d4e8; --text: #0b1f3d; --muted: #47607f; --accent-ui: #0a6c93; --on-accent: #ffffff; --danger: #b3261e; }
+[data-theme=light] :is(.tile, .presets .tile) { background: #0d2447; color: #eef8fb; }
+[data-theme=light] .tile .name small { color: #a6c2dd; }
+[data-theme=light] :is([data-scrolls], [data-near])::-webkit-scrollbar-thumb { background-color: rgb(11 31 61 / .3); }

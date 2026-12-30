@@ -72,6 +72,25 @@ export function glide(change: () => void) {
   document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
 }
 
+const ICONS = {
+  sets: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1 1-1.1 1.8M12 17v.1",
+  settings: "M4 7h10M18 7h2M4 17h4M12 17h8M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM10 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  light: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  dark: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z",
+};
+
+/** A button that is only a picture, with its name for screen readers and on hover. */
+export function IconButton(props: { name: keyof typeof ICONS; label: string; hint?: string; onClick: () => void }) {
+  return (
+    <button className="plain icon" aria-label={props.label} data-hint={props.hint ?? props.label} onClick={props.onClick}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={ICONS[props.name]} />
+      </svg>
+    </button>
+  );
+}
+
 /** Turns the sound of all wallpapers off and on. */
 export function Mute(props: { muted: boolean; onChange: (muted: boolean) => void }) {
   return (

@@ -15,7 +15,7 @@ export type Item = {
   added: number | null;
 };
 /** A wallpaper on the Steam Workshop. */
-export type Found = { id: string; title: string; preview: string; about: string; tags: string[] };
+export type Found = { id: string; title: string; preview: string; about: string; tags: string[]; subscribers: number };
 /** Something that can be changed about a wallpaper. */
 export type WallpaperSetting = {
   name: string;
@@ -180,8 +180,8 @@ export const api = {
   hearSound: (on: boolean) => invoke<void>("hear_sound", { on }),
   pickShortcuts: () => invoke<Shortcut[]>("pick_shortcuts"),
   launch: (target: string) => invoke<void>("launch", { target }),
-  searchWorkshop: (text: string, sort: string, page: number) =>
-    invoke<Found[]>("search_workshop", { text, sort, page }),
+  searchWorkshop: (text: string, sort: string, page: number, noAnime: boolean) =>
+    invoke<Found[]>("search_workshop", { text, sort, page, noAnime }),
   /** Subscribe and wait until it is on this PC. False when it was cancelled. */
   downloadWallpaper: (id: string) => invoke<boolean>("download_wallpaper", { id }),
   cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),

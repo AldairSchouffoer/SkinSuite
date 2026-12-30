@@ -3,7 +3,8 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Item } from "./api";
 import { WallTile } from "./Recent";
 import { isVisualizer } from "./Spread";
-import { Chips } from "./ui";
+import { isAnime, useHideAnime } from "./anime";
+import { Chips, Switch } from "./ui";
 
 const TYPE_NAMES: Record<string, string> = {
   scene: "Scene",
@@ -41,6 +42,7 @@ export const Library = memo(function Library(props: {
   const [search, setSearch] = useState("");
   const [type, setType] = useState("all");
   const items = props.items ?? [];
+  const [hideAnime, setHideAnime] = useHideAnime();
 
   const types = useMemo(() => {
     const found = new Set(items.map(typeOf));
@@ -49,11 +51,13 @@ export const Library = memo(function Library(props: {
   }, [props.items]);
 
   const shown = useMemo(() => {
-    return matching(items, search).filter((i) =>
+    return matching(items, search)
+      .filter((i) => !hideAnime || !isAnime(i))
+      .filter((i) =>
       // Visualizers have their own tab, but a search finds everything.
       type === "all" ? !!search.trim() || !isVisualizer(i) : typeOf(i) === type,
     );
-  }, [props.items, search, type]);
+  }, [props.items, search, type, hideAnime]);
 
   // Bring the wallpaper that is on now into view, once.
   const grid = useRef<HTMLDivElement>(null);
@@ -92,6 +96,7 @@ export const Library = memo(function Library(props: {
       </header>
       <div className="filters">
         <Chips label="Type" options={types} value={type} onPick={setType} />
+        <Switch label="Hide anime" checked={hideAnime} onChange={setHideAnime} />
         {props.target && <p className="note-line">Wallpapers you pick go on {props.target}</p>}
       </div>
       <div className="walls" ref={grid}>
