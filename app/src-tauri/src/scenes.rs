@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tauri::{AppHandle, Manager};
-use widgetengine_core::games::{self, Game};
-use widgetengine_core::Selection;
+use thunderskin_core::games::{self, Game};
+use thunderskin_core::Selection;
 
 use crate::store::OnNow;
 use crate::{emit_state, lock, notice_wallpaper, Shared, WALLPAPERS};

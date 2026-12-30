@@ -1,4 +1,4 @@
-//! Widgetengine core: one interface over several desktop customization tools.
+//! ThunderSkin core: one interface over several desktop customization tools.
 //!
 //! Each tool is an [`Adapter`]. The [`Engine`] applies selections across them,
 //! recording the previous state on disk first so every change can be undone.

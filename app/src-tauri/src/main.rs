@@ -28,9 +28,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use widgetengine_core::wallpaper::{self, Effort, Setting, Spread, Values};
-use widgetengine_core::games::{self, Game};
-use widgetengine_core::{Engine, Item, Outcome, Profile, Selection, State};
+use thunderskin_core::wallpaper::{self, Effort, Setting, Spread, Values};
+use thunderskin_core::games::{self, Game};
+use thunderskin_core::{Engine, Item, Outcome, Profile, Selection, State};
 
 use overlays::{Overlays, Screen, Spot};
 use subscribe::Downloads;
@@ -75,7 +75,7 @@ async fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
 
 async fn with_engine<T: Send + 'static>(
     app: &AppHandle,
-    work: impl FnOnce(&Engine) -> widgetengine_core::Result<T> + Send + 'static,
+    work: impl FnOnce(&Engine) -> thunderskin_core::Result<T> + Send + 'static,
 ) -> Reply<T> {
     let engine = app.state::<Shared>().engine.clone();
     background(move || work(&lock(&engine)).map_err(|e| e.to_string())).await?
@@ -607,7 +607,7 @@ pub fn show_main(app: &AppHandle) {
 
 fn open_main(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Widgetengine")
+        .title("ThunderSkin")
         .inner_size(1360.0, 840.0)
         .min_inner_size(1040.0, 640.0)
         // The app draws its own small buttons, so there is no title bar.
@@ -634,7 +634,7 @@ fn measure_later(app: AppHandle) {
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let visible = app.state::<Shared>().store().settings().visible;
-    let open = MenuItem::with_id(app, "open", "Open Widgetengine", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open ThunderSkin", true, None::<&str>)?;
     let shown =
         CheckMenuItem::with_id(app, "visible", "Show widgets", true, visible, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -642,7 +642,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &shown, &line, &quit])?;
     app.manage::<Shown>(shown);
     let mut tray = TrayIconBuilder::new()
-        .tooltip("Widgetengine")
+        .tooltip("ThunderSkin")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -706,7 +706,7 @@ fn main() {
                 let _ = app.asset_protocol_scope().allow_file(photo);
             }
             // Before the wallpapers are listed for the first time.
-            if let Err(error) = widgetengine_core::visualizer::install() {
+            if let Err(error) = thunderskin_core::visualizer::install() {
                 eprintln!("the visualizer wallpapers couldn't be put in Wallpaper Engine: {error}");
             }
             build_tray(app)?;
@@ -784,7 +784,7 @@ fn main() {
             delete_profile
         ])
         .build(tauri::generate_context!())
-        .expect("could not start Widgetengine")
+        .expect("could not start ThunderSkin")
         .run(|app, event| match event {
             // Without a code it is only because no window is open.
             tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),

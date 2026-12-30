@@ -41,21 +41,48 @@ pub struct Engine {
     adapters: Vec<Box<dyn Adapter>>,
 }
 
+/// The app was called Widgetengine before. Its folder moves along the first time,
+/// and stays in use when it can't be moved.
+fn settings_folder(config: &Path) -> PathBuf {
+    let (dir, old) = (config.join("thunderskin"), config.join("widgetengine"));
+    if !dir.exists() && old.is_dir() {
+        if fs::rename(&old, &dir).is_err() {
+            return old;
+        }
+        move_pictures(&dir.join("widgets.json"));
+    }
+    dir
+}
+
+/// Widgets name their saved pictures by the whole path, which moved with the folder.
+fn move_pictures(saved: &Path) {
+    let Ok(text) = fs::read_to_string(saved) else { return };
+    // Windows paths are written with two backslashes in the file.
+    let mut moved = text.clone();
+    for slash in ["\\\\", "/"] {
+        let of = |app: &str| format!(".config{slash}{app}{slash}pictures");
+        moved = moved.replace(&of("widgetengine"), &of("thunderskin"));
+    }
+    if moved != text {
+        let _ = fs::write(saved, moved);
+    }
+}
+
 impl Engine {
     pub fn new(dir: PathBuf, adapters: Vec<Box<dyn Adapter>>) -> Self {
         Self { dir, adapters }
     }
 
-    /// Uses `~/.config/widgetengine`, like a Linux dotfile folder, unless
-    /// `WIDGETENGINE_CONFIG_DIR` names another one.
+    /// Uses `~/.config/thunderskin`, like a Linux dotfile folder, unless
+    /// `THUNDERSKIN_CONFIG_DIR` names another one.
     pub fn open_default() -> Result<Self> {
-        if let Some(dir) = std::env::var_os("WIDGETENGINE_CONFIG_DIR") {
+        if let Some(dir) = std::env::var_os("THUNDERSKIN_CONFIG_DIR") {
             return Ok(Self::new(dir.into(), crate::default_adapters()));
         }
         let home = std::env::var_os("USERPROFILE")
             .or_else(|| std::env::var_os("HOME"))
             .ok_or_else(|| Error::msg("could not find your home folder"))?;
-        let dir = Path::new(&home).join(".config").join("widgetengine");
+        let dir = settings_folder(&Path::new(&home).join(".config"));
         Ok(Self::new(dir, crate::default_adapters()))
     }
 
@@ -160,7 +187,7 @@ impl Engine {
         Ok(outcomes)
     }
 
-    /// Return every tool to how it was before Widgetengine first changed it.
+    /// Return every tool to how it was before ThunderSkin first changed it.
     pub fn restore_original(&self) -> Result<Vec<Outcome>> {
         let mut originals = BTreeMap::new();
         for entry in self.history()? {
@@ -248,7 +275,7 @@ impl Engine {
             .find(|a| a.id() == id)
             .map(|a| a.as_ref())
             .ok_or_else(|| match id {
-                WIDGET_SETS => Error::msg("open Widgetengine to change or undo widget sets"),
+                WIDGET_SETS => Error::msg("open ThunderSkin to change or undo widget sets"),
                 _ => Error::msg(format!("unknown tool \"{id}\"")),
             })
     }
@@ -424,7 +451,7 @@ mod tests {
 
         let out = engine.undo().unwrap();
         let error = out.iter().find(|o| o.tool == WIDGET_SETS).unwrap().error.clone().unwrap();
-        assert!(error.contains("open Widgetengine"), "{error}");
+        assert!(error.contains("open ThunderSkin"), "{error}");
         assert_eq!((x.now(), sets.now()), (vec!["original".to_string()], vec!["a".to_string()]));
 
         app.undo().unwrap();
@@ -451,5 +478,25 @@ mod tests {
         let state = engine.state().unwrap();
         assert_eq!(state.profiles, [profile]);
         assert_eq!(state.warnings.len(), 1);
+    }
+
+    #[test]
+    fn settings_from_the_old_name_move_along_once() {
+        let config = tempfile::tempdir().unwrap();
+        let (old, new) = (config.path().join("widgetengine"), config.path().join("thunderskin"));
+        assert_eq!(settings_folder(config.path()), new);
+
+        fs::create_dir(&old).unwrap();
+        let path = |app: &str| format!(r"C:\\x\\.config\\{app}\\pictures\\a.webp");
+        fs::write(old.join("widgets.json"), path("widgetengine")).unwrap();
+        assert_eq!(settings_folder(config.path()), new);
+        assert_eq!(fs::read_to_string(new.join("widgets.json")).unwrap(), path("thunderskin"));
+        fs::write(new.join("widgets.json"), "mine").unwrap();
+        assert!(!old.exists());
+
+        // An old folder that comes back never replaces the new one.
+        fs::create_dir(&old).unwrap();
+        assert_eq!(settings_folder(config.path()), new);
+        assert_eq!(fs::read_to_string(new.join("widgets.json")).unwrap(), "mine");
     }
 }

@@ -97,7 +97,7 @@ fn open(app: &AppHandle, screen: &Screen, visible: bool) -> tauri::Result<()> {
         format!("{PREFIX}{}", screen.index),
         WebviewUrl::App(url.into()),
     )
-    .title("Widgetengine widgets")
+    .title("ThunderSkin widgets")
     .transparent(true)
     .decorations(false)
     .shadow(false)

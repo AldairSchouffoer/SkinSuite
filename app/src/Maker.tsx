@@ -213,7 +213,7 @@ export function Maker(props: {
       const text = await api.openWidget();
       if (text === null) return;
       const found = readOwn(parse(text));
-      if (!found) return props.onError("That file isn't a widget made with Widgetengine.");
+      if (!found) return props.onError("That file isn't a widget made with ThunderSkin.");
       for (const l of found.layers as Layer[]) {
         if (l.data) l.path = await unpackPicture(l.data).catch(() => "");
         delete l.data;

@@ -1,3 +1,4 @@
+import logo from "../icon.svg";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { api, asPlaced, type Item, type Outcome, type Spread, type State, type View, type WallpaperSetting, type Widget } from "./api";
@@ -460,7 +461,9 @@ export default function App() {
       {page === "home" && (
         <main className="page">
           <header data-tauri-drag-region>
-                        <div className="gap" data-tauri-drag-region />
+            <img id="logo" src={logo} alt="" data-tauri-drag-region />
+            <strong id="brand" data-tauri-drag-region>ThunderSkin</strong>
+            <div className="gap" data-tauri-drag-region />
             <button onClick={() => open("library")}>Library</button>
             <button onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>
               Discover

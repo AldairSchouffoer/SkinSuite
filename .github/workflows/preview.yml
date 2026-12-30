@@ -57,8 +57,8 @@ jobs:
             message = git log -1 --format=%s
           }
           if ('${{ job.status }}' -eq 'success') {
-            Copy-Item target/release/widgetengine-app.exe out/Widgetengine.exe
-            $info.sha256 = (Get-FileHash out/Widgetengine.exe).Hash
+            Copy-Item target/release/thunderskin-app.exe out/ThunderSkin.exe
+            $info.sha256 = (Get-FileHash out/ThunderSkin.exe).Hash
             $info | ConvertTo-Json | Set-Content out/build.json
           } else {
             $info | ConvertTo-Json | Set-Content out/failed.json
@@ -70,9 +70,9 @@ jobs:
         run: |
           gh release view preview *> $null
           if ($LASTEXITCODE) {
-            gh release create preview --prerelease --title "Newest version" --notes "Download Widgetengine.exe and open it. You need Windows 10 or 11. This is the newest build of main, replaced on every push, so it may have problems."
+            gh release create preview --prerelease --title "Newest version" --notes "Download ThunderSkin.exe and open it. You need Windows 10 or 11. This is the newest build of main, replaced on every push, so it may have problems."
           }
-          foreach ($file in 'Widgetengine.exe', 'build.json', 'failed.json') {
+          foreach ($file in 'ThunderSkin.exe', 'build.json', 'failed.json') {
             if (Test-Path "out/$file") {
               gh release upload preview "out/$file" --clobber
               if ($LASTEXITCODE) { exit $LASTEXITCODE }
