@@ -3175,6 +3175,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cec46f711611ccc34f2e73b2c8a1ae785dc993c84467a374c7f9f70cc30acfb5"
 
 [[package]]
+name = "skinctl"
+version = "0.1.0"
+dependencies = [
+ "skinsuite-core",
+]
+
+[[package]]
+name = "skinsuite-app"
+version = "0.1.0"
+dependencies = [
+ "png 0.17.16",
+ "serde",
+ "serde_json",
+ "skinsuite-core",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "ureq",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "skinsuite-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "toml 0.8.23",
+ "windows 0.61.3",
+ "winreg 0.55.0",
+]
+
+[[package]]
 name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3806,45 +3845,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "thunderctl"
-version = "0.1.0"
-dependencies = [
- "thunderskin-core",
-]
-
-[[package]]
-name = "thunderskin-app"
-version = "0.1.0"
-dependencies = [
- "png 0.17.16",
- "serde",
- "serde_json",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "thunderskin-core",
- "ureq",
- "windows 0.61.3",
-]
-
-[[package]]
-name = "thunderskin-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
- "toml 0.8.23",
- "windows 0.61.3",
- "winreg 0.55.0",
 ]
 
 [[package]]

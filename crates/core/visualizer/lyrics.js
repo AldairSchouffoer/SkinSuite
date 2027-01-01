@@ -6,7 +6,7 @@ const LRCLIB = "https://lrclib.net/api/";
 const MAX_DRIFT = 30;
 /** How many songs are kept, so that a song on repeat isn't looked up again. */
 const KEPT = 40, KEEP_DAYS = 30, KEEP_NONE_DAYS = 7;
-const KEPT_AS = "widgetengine-lyrics";
+const KEPT_AS = "skinsuite-lyrics";
 
 /** Words a title carries that a lyrics database does not. */
 const IN_BRACKETS = /\b(remaster|remastered|remix|live|acoustic|version|edit|mix|mono|stereo|deluxe|bonus|expanded|explicit|anniversary|feat|featuring|with)\b/i;

@@ -17,12 +17,10 @@ body { width: 1920px; height: 1080px; overflow: hidden; position: relative; back
 h1 { font-size: 76px; line-height: 1.05; font-weight: 600; letter-spacing: -.04em; text-wrap: balance; }
 p { color: #b4b6bb; text-wrap: pretty; }
 .window { position: absolute; border-radius: 10px; overflow: hidden; background: #1b1c1f; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 40px 90px rgb(8 6 30 / .55); }
-.window::before { content: "ThunderSkin"; display: block; padding: 0 16px; font: 16px/38px "Segoe UI"; background: #131416; color: #d9d9d6; }
-.window svg { position: absolute; right: 0; top: 0; width: 138px; height: 38px; stroke: #d9d9d6; fill: none; }
 .window img { display: block; width: 100%; }
 .logo svg { display: block; height: 100%; }
 `;
-const win = (shot, style) => `<div class="window" style="${style}"><svg viewBox="0 0 138 38"><path d="M18 19.500h10M64.500 14.500h9v9h-9zM110 14.500l10 10M120 14.500l-10 10"/></svg><img src="${screen(shot)}"></div>`;
+const win = (shot, style) => `<div class="window" style="${style}"><img src="${screen(shot)}"></div>`;
 const logo = (name, height, style = "") => `<div class="logo" style="height:${height}px;${style}">${files[name]}</div>`;
 const LINE = "Live wallpapers per screen, with widgets on top. One app for your Windows desktop.";
 

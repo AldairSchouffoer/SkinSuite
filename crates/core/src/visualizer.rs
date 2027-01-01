@@ -8,7 +8,8 @@ use std::{fs, io};
 use serde_json::{json, Value};
 
 const PAGE: &str = include_str!("../visualizer/page.html");
-/// The start of the names of their folders.
+/// The start of the names of their folders. It keeps the app's first name, because
+/// saved setups and Wallpaper Engine's own config point to these folders.
 const FOLDER: &str = "widgetengine-";
 const SCRIPTS: [&str; 4] = [
     include_str!("../visualizer/sound.js"),

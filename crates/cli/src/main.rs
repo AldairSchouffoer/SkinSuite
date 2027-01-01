@@ -1,17 +1,17 @@
-//! `thunderctl`: script ThunderSkin from a terminal.
+//! `skinctl`: script SkinSuite from a terminal.
 
 use std::process::ExitCode;
 
-use thunderskin_core::{Engine, Error, Outcome, Result, Selection};
+use skinsuite_core::{Engine, Error, Outcome, Result, Selection};
 
 const USAGE: &str = "\
 Usage:
-  thunderctl status
-  thunderctl list <tool> [search]
-  thunderctl set <tool>=<item> [<tool>=<item> ...]
-  thunderctl apply <profile name>
-  thunderctl undo
-  thunderctl restore-original
+  skinctl status
+  skinctl list <tool> [search]
+  skinctl set <tool>=<item> [<tool>=<item> ...]
+  skinctl apply <profile name>
+  skinctl undo
+  skinctl restore-original
 
 Tools: wallpaper-engine, rainmeter";
 

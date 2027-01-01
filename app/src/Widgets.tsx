@@ -306,7 +306,7 @@ function Presets(props: {
       const text = await api.openWidget();
       if (text === null) return;
       const found = readPreset(text);
-      if (!found) return props.onError("That file isn't a preset made with ThunderSkin.");
+      if (!found) return props.onError("That file isn't a preset made with SkinSuite.");
       add(found);
       if (found.type === widget.type) props.onPick(withPreset(widget, found));
       else props.onError(`Saved. It is a preset for the ${WIDGETS[found.type].name} widget.`);

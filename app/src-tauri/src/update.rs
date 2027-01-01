@@ -1,7 +1,7 @@
 //! Changing to a new version by itself.
 //!
-//! Put `Widgetengine.new.exe` beside the app, and it takes the app's place and opens.
-//! The version before it stays as `Widgetengine.old.exe`.
+//! Put `SkinSuite.new.exe` beside the app, and it takes the app's place and opens.
+//! The version before it stays as `SkinSuite.old.exe`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,7 +43,7 @@ pub fn run(app: AppHandle) {
     });
 }
 
-/// `Widgetengine.exe` becomes `Widgetengine.<kind>.exe`.
+/// `SkinSuite.exe` becomes `SkinSuite.<kind>.exe`.
 fn beside(exe: &Path, kind: &str) -> PathBuf {
     exe.with_extension(format!("{kind}.exe"))
 }
@@ -94,15 +94,15 @@ mod tests {
 
     #[test]
     fn a_new_version_takes_the_place_of_the_old_one() {
-        let dir = std::env::temp_dir().join(format!("widgetengine-update-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("skinsuite-update-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("Widgetengine.exe");
+        let exe = dir.join("SkinSuite.exe");
         let read = |path: &Path| std::fs::read_to_string(path).unwrap();
         for (path, text) in [(exe.clone(), "2"), (beside(&exe, "new"), "3"), (beside(&exe, "old"), "1")] {
             std::fs::write(path, text).unwrap();
         }
         swap(&exe).unwrap();
-        assert_eq!((read(&exe).as_str(), read(&dir.join("Widgetengine.old.exe")).as_str()), ("3", "2"));
+        assert_eq!((read(&exe).as_str(), read(&dir.join("SkinSuite.old.exe")).as_str()), ("3", "2"));
         // Without a new version, everything stays.
         assert!(swap(&exe).is_err());
         assert_eq!(read(&exe), "3");

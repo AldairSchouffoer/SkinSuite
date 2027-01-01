@@ -28,9 +28,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
-use thunderskin_core::wallpaper::{self, Effort, Setting, Spread, Values};
-use thunderskin_core::games::{self, Game};
-use thunderskin_core::{Engine, Item, Outcome, Profile, Selection, State};
+use skinsuite_core::wallpaper::{self, Effort, Setting, Spread, Values};
+use skinsuite_core::games::{self, Game};
+use skinsuite_core::{Engine, Item, Outcome, Profile, Selection, State};
 
 use overlays::{Overlays, Screen, Spot};
 use subscribe::Downloads;
@@ -75,7 +75,7 @@ async fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
 
 async fn with_engine<T: Send + 'static>(
     app: &AppHandle,
-    work: impl FnOnce(&Engine) -> thunderskin_core::Result<T> + Send + 'static,
+    work: impl FnOnce(&Engine) -> skinsuite_core::Result<T> + Send + 'static,
 ) -> Reply<T> {
     let engine = app.state::<Shared>().engine.clone();
     background(move || work(&lock(&engine)).map_err(|e| e.to_string())).await?
@@ -607,7 +607,7 @@ pub fn show_main(app: &AppHandle) {
 
 fn open_main(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("ThunderSkin")
+        .title("SkinSuite")
         .inner_size(1360.0, 840.0)
         .min_inner_size(1040.0, 640.0)
         // The app draws its own small buttons, so there is no title bar.
@@ -634,7 +634,7 @@ fn measure_later(app: AppHandle) {
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let visible = app.state::<Shared>().store().settings().visible;
-    let open = MenuItem::with_id(app, "open", "Open ThunderSkin", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open SkinSuite", true, None::<&str>)?;
     let shown =
         CheckMenuItem::with_id(app, "visible", "Show widgets", true, visible, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -642,7 +642,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &shown, &line, &quit])?;
     app.manage::<Shown>(shown);
     let mut tray = TrayIconBuilder::new()
-        .tooltip("ThunderSkin")
+        .tooltip("SkinSuite")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -674,12 +674,34 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The recent wallpapers and the theme are in the window's own data, in a folder with
+/// the app's identifier. It moves along from the app's earlier name, ThunderSkin.
+fn move_window_data() {
+    // A test copy must not touch the real one.
+    if std::env::var_os("SKINSUITE_CONFIG_DIR").is_some() {
+        return;
+    }
+    let Some(local) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) else { return };
+    let (old, new) = (local.join("dev.thunderskin.desktop"), local.join("dev.skinsuite.desktop"));
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    // After an update, the old version's window can hold on to it for a moment.
+    for _ in 0..20 {
+        if std::fs::rename(&old, &new).is_ok() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn main() {
     // The app starts itself like this to download a wallpaper, see subscribe.rs.
     if let Some(code) = subscribe::run_as_helper() {
         std::process::exit(code);
     }
     update::wait_for_old();
+    move_window_data();
     let mut engine = Engine::open_default().expect("could not open the settings folder");
     let store = Store::open(engine.dir().join("widgets.json"));
     let photos = store.photos();
@@ -706,7 +728,7 @@ fn main() {
                 let _ = app.asset_protocol_scope().allow_file(photo);
             }
             // Before the wallpapers are listed for the first time.
-            if let Err(error) = thunderskin_core::visualizer::install() {
+            if let Err(error) = skinsuite_core::visualizer::install() {
                 eprintln!("the visualizer wallpapers couldn't be put in Wallpaper Engine: {error}");
             }
             build_tray(app)?;
@@ -784,7 +806,7 @@ fn main() {
             delete_profile
         ])
         .build(tauri::generate_context!())
-        .expect("could not start ThunderSkin")
+        .expect("could not start SkinSuite")
         .run(|app, event| match event {
             // Without a code it is only because no window is open.
             tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),

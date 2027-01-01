@@ -122,7 +122,7 @@ mod steam {
     }
 
     pub fn subscribe(id: u64) -> i32 {
-        let Ok(folder) = thunderskin_core::wallpaper::folder() else { return NO_STEAM };
+        let Ok(folder) = skinsuite_core::wallpaper::folder() else { return NO_STEAM };
         let library = folder.join("bin").join("steam_api64.dll");
         // SAFETY: nothing else runs in this process yet, and each type is the one in Steam's
         // own steam_api_flat.h.
