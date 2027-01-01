@@ -1,6 +1,6 @@
-# ThunderSkin: context for Claude
+# SkinSuite: context for Claude
 
-Handover of the work so far, last updated 30 December 2026. This repo is public: never add keys,
+Handover of the work so far, last updated 1 January 2027. This repo is public: never add keys,
 email addresses or other personal details here. How to run the app and where things are is in
 `README.md`. The design is in `design/`, its progress in `design/PROGRESS.md`, and pictures and
 logos in `visual assets/`.
@@ -9,7 +9,8 @@ logos in `visual assets/`.
 
 One Windows app that brings Wallpaper Engine, Rainmeter and our own widgets together, and makes
 Windows as easy to customise as Linux. It may come to the Mac later. It was called Widgetengine
-until 30 December 2026, so older notes use that name.
+until 30 December 2026 and ThunderSkin until 1 January 2027, so older notes use those names. The visualizer
+wallpapers keep `widgetengine-` in their folder names, because saved setups point to them.
 
 Alda builds with Claude. Tiago does too, with less time, so mostly tests, reviews and small fixes.
 
@@ -29,13 +30,13 @@ Alda builds with Claude. Tiago does too, with less time, so mostly tests, review
 
 - One change at a time: a branch from `main`, then a pull request. Alda loses track of many open
   branches, so keep it to one and explain in plain words.
-- `main` is the real app. GitHub builds `ThunderSkin.exe` from it for the `preview` release.
+- `main` is the real app. GitHub builds `SkinSuite.exe` from it for the `preview` release.
 - The older branches are all merged or replaced. Don't build on them.
 
 ## Testing
 
 - `cargo test` in the root, `npm run build` in `app`. Tests don't cover the real desktop.
-- Set `THUNDERSKIN_CONFIG_DIR` to a temporary folder, or a test changes the real setup and undo steps.
+- Set `SKINSUITE_CONFIG_DIR` to a temporary folder, or a test changes the real setup and undo steps.
 - Only one copy runs at a time. For a test copy beside the real app, build with another
   `identifier` and `CARGO_TARGET_DIR`. It draws its own widgets over the real ones, so say so
   first and always close it.

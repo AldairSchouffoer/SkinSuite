@@ -1,7 +1,7 @@
 [package]
-name = "thunderctl"
+name = "skinctl"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-thunderskin-core = { path = "../core" }
+skinsuite-core = { path = "../core" }

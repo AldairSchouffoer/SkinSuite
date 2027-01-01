@@ -75,7 +75,7 @@ export function SettingsDialog(props: { view: View; onClose: () => void; onError
       <p className="note-line">
         Closing the window keeps your widgets on. To quit, use the icon next to the clock.
         {quiet &&
-          ` With the window closed, ThunderSkin last used ${Math.round(quiet.memory / 1e6)} MB of memory and ${(quiet.cpu * 100).toFixed(1)}% of the processor.`}
+          ` With the window closed, SkinSuite last used ${Math.round(quiet.memory / 1e6)} MB of memory and ${(quiet.cpu * 100).toFixed(1)}% of the processor.`}
       </p>
     </Dialog>
   );

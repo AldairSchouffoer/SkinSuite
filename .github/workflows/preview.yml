@@ -57,8 +57,8 @@ jobs:
             message = git log -1 --format=%s
           }
           if ('${{ job.status }}' -eq 'success') {
-            Copy-Item target/release/thunderskin-app.exe out/ThunderSkin.exe
-            $info.sha256 = (Get-FileHash out/ThunderSkin.exe).Hash
+            Copy-Item target/release/skinsuite-app.exe out/SkinSuite.exe
+            $info.sha256 = (Get-FileHash out/SkinSuite.exe).Hash
             $info | ConvertTo-Json | Set-Content out/build.json
           } else {
             $info | ConvertTo-Json | Set-Content out/failed.json
@@ -68,11 +68,14 @@ jobs:
       - name: Publish
         if: ${{ !cancelled() && github.event_name == 'push' }}
         run: |
+          $notes = "Download SkinSuite.exe and open it. You need Windows 10 or 11. This is the newest build of main, replaced on every push, so it may have problems."
           gh release view preview *> $null
           if ($LASTEXITCODE) {
-            gh release create preview --prerelease --title "Newest version" --notes "Download ThunderSkin.exe and open it. You need Windows 10 or 11. This is the newest build of main, replaced on every push, so it may have problems."
+            gh release create preview --prerelease --title "Newest version" --notes $notes
+          } else {
+            gh release edit preview --notes $notes
           }
-          foreach ($file in 'ThunderSkin.exe', 'build.json', 'failed.json') {
+          foreach ($file in 'SkinSuite.exe', 'build.json', 'failed.json') {
             if (Test-Path "out/$file") {
               gh release upload preview "out/$file" --clobber
               if ($LASTEXITCODE) { exit $LASTEXITCODE }

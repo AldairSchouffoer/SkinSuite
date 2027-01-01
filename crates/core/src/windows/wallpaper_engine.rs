@@ -461,7 +461,7 @@ impl Install {
         let write = || -> Result<()> {
             let mut config = self.config()?;
             change(&mut config)?;
-            fs::write(self.dir.join("config.before-widgetengine.json"), before.as_ref().map_err(|e| Error::msg(e.to_string()))?)?;
+            fs::write(self.dir.join("config.before-skinsuite.json"), before.as_ref().map_err(|e| Error::msg(e.to_string()))?)?;
             replace(&path, &serde_json::to_vec_pretty(&config)?)
         };
         let written = write();

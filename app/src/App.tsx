@@ -460,7 +460,7 @@ export default function App() {
         <main className="page">
           <header data-tauri-drag-region>
             <img id="logo" src={logo} alt="" data-tauri-drag-region />
-            <strong id="brand" data-tauri-drag-region>ThunderSkin</strong>
+            <strong id="brand" data-tauri-drag-region>SkinSuite</strong>
             <div className="gap" data-tauri-drag-region />
             <button className="plain" onClick={() => open("library")}>Library</button>
             <button className="plain" onPointerEnter={() => prepare("", 1)} onClick={() => discover("")}>

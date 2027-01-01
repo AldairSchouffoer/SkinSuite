@@ -13,4 +13,4 @@ Engine's own projects. `src/visualizer.rs` fills `page.html` with the parts belo
 Spotifast is under the MIT license: see `LICENSE-spotifast`.
 
 To look at them without Wallpaper Engine, write them to a folder with
-`cargo run -p widgetengine-core --example visualizer -- <folder>` and open an `index.html`.
+`cargo run -p skinsuite-core --example visualizer -- <folder>` and open an `index.html`.

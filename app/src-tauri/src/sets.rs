@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
-use thunderskin_core::{Adapter, Error, Item, Result, WIDGET_SETS};
+use skinsuite_core::{Adapter, Error, Item, Result, WIDGET_SETS};
 
 use crate::store::{Store, MAIN};
 

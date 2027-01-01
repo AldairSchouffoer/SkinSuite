@@ -202,7 +202,7 @@ export function readOwn(file) {
   });
   return { ...pickFrom(cfg, ['name', 'w', 'h', ...STYLE]), layers };
 }
-export const writeOwn = (cfg, layers) => ({ about: 'A widget made with Widgetengine', version: 1, widget: { ...pickFrom(cfg, ['name', 'w', 'h', ...STYLE]), layers } });
+export const writeOwn = (cfg, layers) => ({ about: 'A widget made with SkinSuite', version: 1, widget: { ...pickFrom(cfg, ['name', 'w', 'h', ...STYLE]), layers } });
 
 // ---------- examples to start from ----------
 
